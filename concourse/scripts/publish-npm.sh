@@ -28,9 +28,17 @@ if [[ -z "$CA_TOKEN" ]] || [[ "$CA_TOKEN" == *"Error"* ]]; then
   exit 1
 fi
 
+# Strip trailing slash from endpoint for use as registry key in .npmrc
+CA_HOST="${CA_ENDPOINT#https:}"
+CA_HOST="${CA_HOST%/}"
+
 echo "Publishing to CodeArtifact: $CA_ENDPOINT"
 
+# Configure npm to use CodeArtifact
+{
+  echo "@general-wisdom:registry=${CA_ENDPOINT}"
+  echo "${CA_HOST}/:_authToken=${CA_TOKEN}"
+} >> ~/.npmrc
+
 cd gw-external-api-sdk-built
-npm publish --access public \
-  --registry "$CA_ENDPOINT" \
-  --_auth "$(echo -n "aws:$CA_TOKEN" | base64)"
+npm publish --access public

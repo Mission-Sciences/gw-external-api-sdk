@@ -1,7 +1,7 @@
 {
   "name": "@general-wisdom/external-api-sdk",
   "version": "0.1.0",
-  "description": "TypeScript SDK for the General Wisdom External API — wraps gw-external-api to handle credentials, pacing, polling and paging",
+  "description": "TypeScript SDK for the General Wisdom External API \u2014 wraps gw-external-api to handle credentials, pacing, polling and paging",
   "type": "module",
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
@@ -27,7 +27,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:pact": "vitest run --config vitest.pact.config.ts",
     "lint": "eslint src tests",
-    "lint:md": "markdownlint-cli2 '**/*.md' '!node_modules/**' '!dist/**'",
+    "lint:md": "markdownlint-cli2 '**/*.md' '!node_modules/**' '!dist/**' '!.specify/**' '!.opencode/**' '!.claude/**'",
     "contract:generate": "openapi-typescript ../../gw-external-api/openapi.yaml -o src/generated/api.d.ts",
     "contract:check": "node scripts/contract-check.js",
     "typecheck": "tsc --noEmit",
@@ -46,12 +46,15 @@
     "node": ">=20.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "@vitest/coverage-v8": "^2.0.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
     "markdownlint-cli2": "^0.14.0",
     "openapi-typescript": "^7.0.0",
     "typescript": "^5.5.0",
     "vitest": "^2.0.0"
-  },
-  "dependencies": {
   }
 }

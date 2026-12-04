@@ -278,3 +278,167 @@ describe('GeneralWisdom.balance', () => {
     expect(bal.total).toBe(9500);
   });
 });
+
+describe('GeneralWisdom.usage', () => {
+  it('calls GET /v1/account/usage with date range', async () => {
+    let capturedUrl: string | undefined;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/account/usage')) {
+          capturedUrl = url;
+          return Promise.resolve(ok({
+            serviceAccountId: 'gwsa_01',
+            orgId: 'org_01',
+            from: '2026-09-01',
+            to: '2026-09-30',
+            queryCount: 42,
+            tokensReserved: 3800,
+            requestCount: 120,
+          }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const result = await gw.usage({
+      from: new Date('2026-09-01'),
+      to: new Date('2026-09-30'),
+    });
+
+    expect(result.tokens).toBe(3800);
+    expect(capturedUrl).toContain('from=2026-09-01');
+    expect(capturedUrl).toContain('to=2026-09-30');
+  });
+});
+
+describe('GeneralWisdom.price', () => {
+  it('calls POST /v1/datasets/{id}/queries/estimate', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/queries/estimate')) {
+          return Promise.resolve(ok({ estimatedTokens: 50, maxRecords: 100 }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const estimate = await gw.price({
+      datasetId: 'd1e2f3a4-b5c6-7890-abcd-ef1234567890',
+      operationId: 'search_by_name',
+      parameters: { name: 'Acme' },
+    });
+
+    expect(estimate.estimatedTokens).toBe(50);
+    expect(estimate.reservedTokens).toBe(50);
+  });
+});
+
+describe('SpendingLimitError from queries.submit', () => {
+  it('throws SpendingLimitError when reserved tokens exceed budget', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        // Returns 100 reserved tokens.
+        return Promise.resolve(ok({
+          queryId: 'qry_budget',
+          status: 'pending',
+          tokensReserved: 100,
+          submittedAt: new Date().toISOString(),
+        }, 202));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const { SpendingLimitError } = await import('../src/errors/index.js');
+
+    await expect(
+      gw.queries.submit(
+        { datasetId: 'ds-1', operationId: 'op-1' },
+        { budget: { perQuery: 50 } },
+      ),
+    ).rejects.toBeInstanceOf(SpendingLimitError);
+  });
+});
+
+describe('directions.forEntityType', () => {
+  it('returns skeleton steps for a known entity type without a network call', async () => {
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+
+    const steps = await gw.directions.forEntityType('person');
+
+    expect(steps.length).toBeGreaterThan(0);
+    expect(steps.every((s) => typeof s.attribute === 'string')).toBe(true);
+    expect(steps.every((s) => Array.isArray(s.options))).toBe(true);
+    // No network call needed, so options are empty.
+    expect(steps.every((s) => s.options.length === 0)).toBe(true);
+  });
+
+  it('returns vessel predicates for vessel entity type', async () => {
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const steps = await gw.directions.forEntityType('vessel');
+    const attributes = steps.map((s) => s.attribute);
+    expect(attributes).toContain('HAS_FLAG');
+  });
+
+  it('returns empty array for unknown entity type', async () => {
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const steps = await gw.directions.forEntityType('unknown_type');
+    expect(steps).toEqual([]);
+  });
+});
+
+describe('taxonomy.listEntityTypes', () => {
+  it('returns built-in defaults when API is unreachable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        // openapi.json returns empty / no entity types.
+        return Promise.resolve(ok({ components: {} }));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const types = await gw.taxonomy.listEntityTypes();
+
+    expect(types.length).toBeGreaterThan(0);
+    const names = types.map((t) => t.type);
+    expect(names).toContain('person');
+    expect(names).toContain('vessel');
+  });
+
+  it('filters by category', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const people = await gw.taxonomy.listEntityTypes({ category: 'person' });
+
+    expect(people.every((t) => t.category === 'person')).toBe(true);
+  });
+
+  it('contractVersion returns current version string', async () => {
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const version = await gw.taxonomy.contractVersion();
+    expect(typeof version).toBe('string');
+    expect(version.length).toBeGreaterThan(0);
+  });
+});

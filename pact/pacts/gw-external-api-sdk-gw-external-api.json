@@ -7,6 +7,64 @@
   },
   "interactions": [
     {
+      "description": "POST /v1/token (OIDC discovery + client_credentials exchange)",
+      "providerState": "valid service-account credentials are presented",
+      "request": {
+        "method": "POST",
+        "path": "/v1/token",
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        "body": "grant_type=client_credentials&client_id=test-client&client_secret=test-secret"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "access_token": "eyJhbGciOiJSUzI1NiJ9.test",
+          "expires_in": 3600,
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "description": "GET /v1/openapi.json — taxonomy entity-type discovery",
+      "providerState": "the API is available",
+      "request": {
+        "method": "GET",
+        "path": "/v1/openapi.json",
+        "headers": {
+          "Authorization": "Bearer <token>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "info": { "version": "1.0.0" },
+          "components": {
+            "schemas": {
+              "DirectionEntity": {
+                "properties": {
+                  "entityType": {
+                    "x-entity-types": [
+                      { "type": "person", "label": "Person", "identifiable": true, "category": "person" },
+                      { "type": "organization", "label": "Organization", "identifiable": true, "category": "object" },
+                      { "type": "vessel", "label": "Vessel", "identifiable": true, "category": "object" }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "description": "POST /v1/entities/identify — identify a person mention",
       "providerState": "the entity registry is available",
       "request": {
@@ -235,6 +293,32 @@
           "available": 9000,
           "reserved": 500,
           "total": 9500
+        }
+      }
+    },
+    {
+      "description": "GET /v1/account/usage — read usage for a date range",
+      "providerState": "the service account has usage data",
+      "request": {
+        "method": "GET",
+        "path": "/v1/account/usage",
+        "headers": {
+          "Authorization": "Bearer <token>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "serviceAccountId": "gwsa_01JTEST",
+          "orgId": "org_01JTEST",
+          "from": "2026-09-01",
+          "to": "2026-09-30",
+          "queryCount": 42,
+          "tokensReserved": 3800,
+          "requestCount": 120
         }
       }
     }

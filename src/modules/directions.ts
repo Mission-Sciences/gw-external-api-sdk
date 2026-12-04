@@ -82,10 +82,19 @@ export class DirectionsModuleImpl implements DirectionsModule {
   }
 
   async forEntityType(entityType: string): Promise<DirectionStep[]> {
-    // Without a resolved subject we cannot call /v1/directions, which requires a canonicalId.
-    // Return an empty list to allow callers to discover directions iteratively.
-    void entityType;
-    return [];
+    // Without a resolved subject we cannot call POST /v1/directions, which requires a
+    // canonicalId. Build a minimal template from the taxonomy's built-in defaults so
+    // callers get a stable (but binding-free) step list they can iterate.
+    const builtInPredicates: Record<string, string[]> = {
+      person: ['HAS_EMAIL', 'HAS_EMPLOYER', 'HAS_LOCATION', 'HAS_PHONE'],
+      organization: ['HAS_ADDRESS', 'HAS_REGISTERED_AGENT', 'HAS_DIRECTOR', 'HAS_FILING'],
+      vessel: ['HAS_FLAG', 'HAS_IMO', 'HAS_OWNER', 'HAS_PORT_CALL'],
+      aircraft: ['HAS_REGISTRATION', 'HAS_OWNER', 'HAS_ROUTE'],
+      location: ['HAS_COORDINATES', 'HAS_COUNTRY', 'HAS_POSTAL_CODE'],
+    };
+
+    const predicates = builtInPredicates[entityType] ?? [];
+    return predicates.map((predicate) => ({ attribute: predicate, options: [] }));
   }
 
   private responseToSteps(resp: DirectionsResponse, subject: Subject): DirectionStep[] {

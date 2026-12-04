@@ -46,7 +46,7 @@ An integrator installs the SDK in a Node.js project, constructs a `GeneralWisdom
 2. **Given** a constructed client, **When** `gw.balance()` is called, **Then** an access token is obtained from the token endpoint, cached, and the balance response is returned without the integrator supplying a token.
 3. **Given** an access token that is nearing expiry, **When** any SDK method is called concurrently by multiple coroutines, **Then** exactly one token-renewal request is made and all callers receive a valid response.
 4. **Given** `clientId` or `clientSecret` is omitted, **When** the client is constructed, **Then** an `AuthenticationError` is thrown with a message that does not contain the secret value.
-5. **Given** the SDK is imported in a browser environment (detected via `window` or `document`), **When** a `GeneralWisdom` instance is constructed, **Then** an explanatory error is thrown immediately.
+5. **Given** the SDK is imported in a browser environment (detected when both `window` and `document` globals are defined), **When** a `GeneralWisdom` instance is constructed, **Then** an explanatory error is thrown immediately.
 
 ---
 
@@ -63,7 +63,7 @@ An integrator writes a script of ≤ 40 lines that: identifies a named person, s
 1. **Given** a text string such as `"Elon Musk"`, **When** `gw.subjects.identify(text)` is called, **Then** a `Subject` object is returned with an `entityType` field and at least one attribute.
 2. **Given** a `Subject`, **When** `gw.directions.forSubject(subject)` is called, **Then** a list of `DirectionOption` objects is returned, each with an `estimate()` and `submit()` shorthand.
 3. **Given** a `DirectionOption`, **When** `option.submit()` is called, **Then** a `Query` object is returned with an `id` and a `wait()` method.
-4. **Given** a submitted `Query`, **When** `query.wait({ timeout: 60_000 })` is called, **Then** polling occurs at the API-suggested interval and the method resolves when the query reaches a final status.
+4. **Given** a submitted `Query`, **When** `query.wait({ timeout: 60_000 })` is called, **Then** polling occurs at the API-suggested interval (or at a 2-second fallback if the API supplies none) and the method resolves when the query reaches a final status.
 5. **Given** a completed `Query`, **When** `result.profiles()` is iterated, **Then** profile records are returned as an async iterable with `profile.valuesOf(attribute)` and `profile.plain()` available on each.
 
 ---
@@ -121,7 +121,7 @@ An integrator's script encounters a `429 Too Many Requests` response. The SDK au
 
 - What happens when `query.wait()` times out before the query reaches a final status? A `TimeoutError` is thrown with the query id so the integrator can poll independently.
 - What happens when `result.rawRecords()` or `result.profiles()` is iterated on a failed query? The iterator yields nothing (empty); `QueryResult.errors` carries the failure details.
-- What happens when the API returns a file reference in `result.files()` but the file has expired (`expiresAt` in the past)? An `ExpiredResultError` is thrown on that iteration step.
+- What happens when the API returns a file reference in `result.files()` but the file has expired (`expiresAt` is before the local system clock at the moment of iteration)? An `ExpiredResultError` is thrown on that iteration step.
 - What happens when `gw.subjects.build()` is called with an entity type the taxonomy does not recognise? A `ValidationError` is thrown locally without a network call.
 - What happens when `contract:check` finds the generated types diverge from the live API spec? The check exits non-zero; the CI `pr-check` job fails and the PR cannot merge.
 
@@ -133,10 +133,10 @@ An integrator's script encounters a `429 Too Many Requests` response. The SDK au
 
 - **FR-001**: The SDK MUST expose a `GeneralWisdom` constructor accepting `clientId`, `clientSecret`, `environment: 'dev' | 'prod'`, and an optional `address` override.
 - **FR-002**: The SDK MUST redact credentials and access tokens from all log output and error messages; no secret value may appear in any string the SDK emits.
-- **FR-003**: The SDK MUST detect a browser execution environment at construction time and throw an explanatory error rather than initialising.
-- **FR-004**: The SDK MUST obtain, cache, and proactively renew access tokens; a token MUST be refreshed before it expires so callers never receive an expired-token error from the API.
-- **FR-005**: When the API responds with `429 Too Many Requests`, the SDK MUST read the `Retry-After` header, wait the indicated duration, and retry, up to the configured `retries` limit.
-- **FR-006**: Each `submit()` call MUST generate an idempotency key that is reused for every retry of that specific call.
+- **FR-003**: The SDK MUST detect a browser execution environment — defined as a runtime where both the `window` and `document` globals are defined — at construction time and throw an explanatory error rather than initialising.
+- **FR-004**: The SDK MUST obtain, cache, and proactively renew access tokens; a token MUST be refreshed when fewer than 60 seconds remain on its lifetime so callers never receive an expired-token error from the API.
+- **FR-005**: When the API responds with `429 Too Many Requests`, the SDK MUST read the `Retry-After` header, wait the indicated duration, and retry, up to the configured `retries` limit (default: 3).
+- **FR-006**: Each `submit()` call MUST generate an idempotency key as a UUID v4 string (via `crypto.randomUUID()`) that is reused for every retry of that specific call.
 - **FR-007**: The SDK MUST expose `gw.balance()` returning `{ available, reserved, total }` and `gw.usage(period)`.
 
 **Taxonomy (T-05)**
@@ -144,64 +144,64 @@ An integrator's script encounters a `429 Too Many Requests` response. The SDK au
 - **FR-011**: The SDK MUST expose `gw.taxonomy.listEntityTypes()`, `gw.taxonomy.readEntityType(type)`, `gw.taxonomy.listAttributes(type)`, `gw.taxonomy.listRelationships(type)`, `gw.taxonomy.listCapabilities()`, and `gw.taxonomy.contractVersion()`.
 - **FR-012**: The SDK MUST build a `gw.attributes` map at runtime from the External API taxonomy response.
 - **FR-013**: Unknown attribute names MUST pass through as plain strings rather than throwing.
-- **FR-014**: A Pact consumer contract MUST be published for all taxonomy endpoints.
+- **FR-014**: A Pact consumer contract MUST be published for the `GET /v1/taxonomy/entity-types` endpoint.
 
 **Subject builder (T-06)**
 
 - **FR-008**: The SDK MUST expose `gw.subjects.build(entityType, { attributes?, related? })` as a pure local operation (no network call).
-- **FR-009**: The SDK MUST expose `gw.subjects.identify(text, { createEntities?: false })` backed by the identification endpoint.
-- **FR-010**: A Pact consumer contract MUST be published for the identification endpoint.
+- **FR-009**: The SDK MUST expose `gw.subjects.identify(text, { createEntities?: false })` backed by the `POST /v1/subjects/identify` endpoint.
+- **FR-010**: A Pact consumer contract MUST be published for `POST /v1/subjects/identify`.
 
 **Directions (T-07)**
 
-- **FR-016**: The SDK MUST expose `gw.directions.forSubject(subject, { attributes? })` and `gw.directions.forEntityType(entityType)`.
+- **FR-016**: The SDK MUST expose `gw.directions.forSubject(subject, { attributes? })` backed by `POST /v1/directions` and `gw.directions.forEntityType(entityType)` backed by `GET /v1/directions?entityType={entityType}`.
 - **FR-017**: Each `DirectionOption` MUST expose `option.estimate()` and `option.submit()` shorthand methods.
 - **FR-018**: Pact consumer contracts MUST be published for `POST /v1/directions` and `GET /v1/directions`.
 
 **Checking and pricing (T-08)**
 
-- **FR-021**: The SDK MUST expose `gw.price(request, params?)` backed by the estimate endpoint.
+- **FR-021**: The SDK MUST expose `gw.price(request, params?)` backed by the `POST /v1/datasets/{id}/queries/estimate` endpoint.
 - **FR-022**: A `ValidationError` with a `fields[]` array MUST be thrown when the estimate endpoint returns field-level validation failures.
 - **FR-023**: A `SpendingLimitError` MUST be thrown when the request exceeds the account's configured spending limit.
 - **FR-024**: Subject context MUST be forwarded in the estimate request; `result.contextApplication` MUST be populated from the response.
-- **FR-025**: A Pact consumer contract MUST be published for `POST /v1/queries/estimate`.
+- **FR-025**: A Pact consumer contract MUST be published for `POST /v1/datasets/{id}/queries/estimate`.
 
 **Query submission and waiting (T-09)**
 
 - **FR-027**: The SDK MUST expose `gw.queries.submit(request, { idempotencyKey?, budget?, throwOnFailure? })`.
-- **FR-028**: The SDK MUST expose `query.wait({ timeout? })` which polls at the API-suggested interval and resolves on a final query status.
+- **FR-028**: The SDK MUST expose `query.wait({ timeout? })` which polls at the API-suggested interval — defaulting to a 2-second poll interval if the API supplies none — and resolves on a final query status. The default timeout is 5 minutes (300 000 ms) unless overridden by the caller.
 - **FR-029**: The SDK MUST expose `gw.queries.lookup(id)` to fetch an existing query by id.
 - **FR-032**: Pact consumer contracts MUST be published for `POST /v1/queries` and `GET /v1/queries/{id}`.
 
 **Results and profiles (T-10)**
 
 - **FR-030**: `QueryResult` MUST expose `status`, `errors`, `cost`, `recordCount`, `hasMore`, and `expiresAt`.
-- **FR-031**: `result.rawRecords()`, `result.profiles()`, and `result.files()` MUST be lazy async iterables; records MUST NOT be buffered eagerly into memory.
+- **FR-031**: `result.rawRecords()`, `result.profiles()`, and `result.files()` MUST be implemented as async generators; records MUST NOT be accumulated into an array regardless of result set size.
 - **FR-033**: `profile.valuesOf(attribute)` MUST return a typed array and `profile.plain()` MUST return a plain object.
 - **FR-034**: Pact consumer contracts MUST be published for `GET /v1/queries/{id}/results`, `GET /v1/queries/{id}/profiles`, and `GET /v1/queries/{id}/files`.
 
 **Typed errors (T-11)**
 
-- **FR-039**: The SDK MUST expose a typed error hierarchy (already scaffolded): `GWError`, `AuthenticationError`, `RateLimitError`, `ValidationError`, `SpendingLimitError`, `TimeoutError`, `ExpiredResultError`.
-- **FR-040**: Each error class MUST carry structured fields appropriate to its type (e.g., `ValidationError.fields[]`, `RateLimitError.retryAfter`); unit tests MUST cover each class.
+- **FR-039**: The SDK MUST expose a typed error hierarchy (already scaffolded): `GwError`, `AuthenticationError` (alias for `AuthError`), `RateLimitError` (alias for `ThrottledError`), `ValidationError`, `SpendingLimitError`, `TimeoutError`, `ExpiredResultError`.
+- **FR-040**: Each error class MUST carry structured fields appropriate to its type (`ValidationError.fields[]`, `RateLimitError.retryAfter`, `TimeoutError.queryId`, `ExpiredResultError.fileId`); unit tests MUST cover each class.
 
 **Contract generation and release check (T-12)**
 
 - **FR-045**: Running `npm run contract:generate` MUST produce up-to-date TypeScript types in `src/generated/` from the External API OpenAPI spec using `openapi-typescript`.
 - **FR-046**: Running `npm run contract:check` MUST exit non-zero if the generated types diverge from the current External API spec.
-- **FR-047**: `GeneralWisdom.contractVersion()` MUST return the version string embedded in the generated contract.
+- **FR-047**: `GeneralWisdom.contractVersion()` (static method) MUST return the same version string as the exported `CONTRACT_VERSION` constant from `src/generated/contract-version.ts`.
 
 **Integration test (T-13)**
 
-- **FR-048**: A worked example script MUST be ≤ 40 lines, compile without errors, and exercise person, company, and vessel entity types end-to-end against the dev environment.
-- **FR-049**: The integration test MUST use credentials from the gw-test-data source; no credentials may be hard-coded or committed.
+- **FR-048**: A worked example script MUST be ≤ 40 non-blank, non-comment lines of TypeScript, compile without errors, and exercise person, company, and vessel entity types end-to-end against the dev environment.
+- **FR-049**: The integration test MUST obtain credentials exclusively from the gw-test-data MCP server; no credentials may be hard-coded or committed to the repository.
 
 ### Key Entities
 
 - **GeneralWisdom**: The SDK client object. Holds credential configuration, token cache, and namespace accessors (`taxonomy`, `subjects`, `directions`, `queries`).
 - **Subject**: A structured representation of a real-world entity (person, company, vessel, etc.) with typed attributes and optional related subjects.
 - **DirectionOption**: A callable option returned by a directions lookup; carries a direction descriptor and shorthand methods for pricing and submission.
-- **Query**: A submitted query in progress; exposes `wait()`, `lookup()`, and a `QueryResult` once complete.
+- **Query**: A submitted query in progress; exposes `wait()` and a `QueryResult` once complete.
 - **QueryResult**: The outcome of a completed query: status, cost, record counts, and lazy async iterables for records, profiles, and files.
 - **Profile**: A structured result record for a subject, with typed attribute access methods.
 
@@ -209,30 +209,32 @@ An integrator's script encounters a `429 Too Many Requests` response. The SDK au
 
 The SDK is a Pact consumer of gw-external-api. Consumer contracts live in `pact/pacts/`. After publishing to the broker, gw-external-api (order 2 in the program) adds gw-external-api-sdk to its provider verifier.
 
-**Endpoints to cover**:
+The Pact auth proof interaction is `GET /v1/account/balance` (interaction 1 below), which requires a valid bearer token and therefore implicitly proves credential exchange. `POST /v1/token` is not contracted separately.
 
-| Endpoint | Used by |
-|----------|---------|
-| `POST /v1/token` | T-04 credential exchange |
-| `GET /v1/taxonomy/entity-types` | T-05 taxonomy |
-| `POST /v1/subjects/identify` | T-06 subject identification |
-| `POST /v1/directions` | T-07 directions |
-| `GET /v1/directions` | T-07 directions |
-| `POST /v1/queries/estimate` | T-08 pricing |
-| `POST /v1/queries` | T-09 submission |
-| `GET /v1/queries/{id}` | T-09 status polling |
-| `GET /v1/queries/{id}/results` | T-10 results |
-| `GET /v1/queries/{id}/profiles` | T-10 profiles |
-| `GET /v1/queries/{id}/files` | T-10 files |
+**Eleven interactions to cover**:
+
+| # | Endpoint | Used by |
+|---|----------|---------|
+| 1 | `GET /v1/account/balance` | T-04 credential exchange / balance proof |
+| 2 | `GET /v1/taxonomy/entity-types` | T-05 taxonomy |
+| 3 | `POST /v1/subjects/identify` | T-06 subject identification |
+| 4 | `POST /v1/directions` | T-07 directions for subject |
+| 5 | `GET /v1/directions` | T-07 directions for entity type |
+| 6 | `POST /v1/datasets/{id}/queries/estimate` | T-08 pricing |
+| 7 | `POST /v1/queries` | T-09 submission |
+| 8 | `GET /v1/queries/{id}` | T-09 status polling |
+| 9 | `GET /v1/queries/{id}/results` | T-10 results |
+| 10 | `GET /v1/queries/{id}/profiles` | T-10 profiles |
+| 11 | `GET /v1/queries/{id}/files` | T-10 files |
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: An integrator can go from zero to a running worked example (identify → query → profiles) in a script of ≤ 40 lines against the dev environment.
+- **SC-001**: An integrator can go from zero to a running worked example (identify → query → profiles) in a script of ≤ 40 non-blank, non-comment lines against the dev environment.
 - **SC-002**: All unit tests pass (`npm test` exits 0) with coverage of token renewal, concurrent requests, browser detection, rate-limit wait, idempotency key reuse, and secret absence from error output.
 - **SC-003**: The worked example script successfully returns profile records for all three supported entity types (person, company, vessel) using gw-test-data credentials.
-- **SC-004**: All eleven Pact consumer contracts are published to the broker and the gw-external-api provider verification passes against them.
+- **SC-004**: All eleven Pact consumer contracts (interactions 1–11 above) are published to the broker and the gw-external-api provider verification passes against them.
 - **SC-005**: `npm run contract:check` exits 0 with the generated types in sync with the live External API spec.
 - **SC-006**: The Concourse `pr-check` job is green and the PR is merged to main.
 
@@ -244,7 +246,6 @@ The SDK is a Pact consumer of gw-external-api. Consumer contracts live in `pact/
 - `openapi-typescript` is an acceptable tool for contract generation; its output format is stable enough for the `contract:check` gate.
 - The Pact broker is reachable from the CI worker; contract publication is a push-on-merge step in the Concourse `pr-check` pipeline.
 - Wave 0 scaffold (package.json, tsconfig, vitest, src/index.ts, base types and error stubs) is merged to `origin/main` before this branch is cut.
-- The `retries` option defaults to 3 unless the integrator overrides it; `query.wait()` defaults to a 5-minute timeout unless overridden.
 
 ## Dependencies
 

@@ -2,8 +2,8 @@
   "workflow": "speckit",
   "specName": "TypeScript SDK for the External API — gw-external-api-sdk implementation",
   "branch": "063-external-api-sdk",
-  "currentStep": "specify",
-  "status": "specified",
+  "currentStep": "tasks",
+  "status": "tasked",
   "history": [
     {
       "step": "specify",
@@ -11,6 +11,34 @@
       "kind": "complete",
       "by": "extension",
       "at": "2026-12-04T15:22:47.567Z"
+    },
+    {
+      "step": "plan",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-04T15:28:11.283Z"
+    },
+    {
+      "step": "plan",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-04T15:31:54.705Z"
+    },
+    {
+      "step": "tasks",
+      "substep": null,
+      "kind": "start",
+      "by": "extension",
+      "at": "2026-12-04T18:00:00.000Z"
+    },
+    {
+      "step": "tasks",
+      "substep": null,
+      "kind": "complete",
+      "by": "extension",
+      "at": "2026-12-04T18:05:00.000Z"
     }
   ]
 }

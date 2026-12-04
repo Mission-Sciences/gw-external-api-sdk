@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "presets": {
+    "gw": {
+      "version": "1.1.0",
+      "source": "local",
+      "manifest_hash": "sha256:aa0f55eb810d692258a82753d0b5a5668afa63b215d90e1639280d44bc8e62b9",
+      "enabled": true,
+      "priority": 5,
+      "registered_commands": {
+        "opencode": [
+          "speckit.bug.assess",
+          "speckit.specify",
+          "speckit.plan",
+          "speckit.tasks",
+          "speckit.implement",
+          "speckit.roadmap.write",
+          "speckit.roadmap.debrief",
+          "speckit.roadmap.sync",
+          "speckit.gw.bug-intake",
+          "speckit.assess.intake",
+          "speckit.assess.research",
+          "speckit.assess.define",
+          "speckit.assess.shape",
+          "speckit.assess.decide"
+        ],
+        "claude": [
+          "speckit.bug.assess",
+          "speckit.specify",
+          "speckit.plan",
+          "speckit.tasks",
+          "speckit.implement",
+          "speckit.roadmap.write",
+          "speckit.roadmap.debrief",
+          "speckit.roadmap.sync",
+          "speckit.gw.bug-intake",
+          "speckit.assess.intake",
+          "speckit.assess.research",
+          "speckit.assess.define",
+          "speckit.assess.shape",
+          "speckit.assess.decide"
+        ]
+      },
+      "registered_skills": {
+        "claude": [
+          "speckit-bug-assess",
+          "speckit-specify",
+          "speckit-plan",
+          "speckit-tasks",
+          "speckit-implement",
+          "speckit-roadmap-write",
+          "speckit-roadmap-debrief",
+          "speckit-roadmap-sync",
+          "speckit-gw-bug-intake",
+          "speckit-assess-intake",
+          "speckit-assess-research",
+          "speckit-assess-define",
+          "speckit-assess-shape",
+          "speckit-assess-decide"
+        ]
+      },
+      "installed_at": "2026-12-04T15:03:33.355343+00:00"
+    }
+  }
+}

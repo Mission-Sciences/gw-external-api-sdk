@@ -1,0 +1,123 @@
+schema_version: "1.0"
+workflow:
+  id: "gw-refactor"
+  name: "GW Refactor"
+  version: "2.0.0"
+  author: "General Wisdom"
+  description: "Behavior-preserving refactor: specify, plan, tasks and analysis before implementation, then the push tail"
+
+requires:
+  speckit_version: ">=1.3.2"
+  integrations:
+    any:
+      - "claude"
+      - "opencode"
+
+inputs:
+  spec:
+    type: string
+    required: true
+    prompt: "Describe the refactor"
+  integration:
+    type: string
+    default: "auto"
+    prompt: "Integration to use (claude or opencode; 'auto' uses the project's initialized integration)"
+
+steps:
+  - id: specify
+    command: speckit.specify
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "refactor: {{ inputs.spec }}. Behavior-preserving: the spec must state the externally observable behavior that stays unchanged and how it is verified."
+
+  - id: review-spec
+    type: gate
+    message: "Review the refactor spec: the unchanged behavior and how it is verified must be explicit."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: plan
+    command: speckit.plan
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}"
+
+  - id: tasks
+    command: speckit.tasks
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}"
+
+  - id: analyze
+    command: speckit.analyze
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}"
+
+  - id: review-tasks
+    type: gate
+    message: "Review the tasks and the analysis report before implementing."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: branch-check
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/push-branch.sh" --check-only
+
+  - id: open-pr-check
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/open-pr-check.sh"
+
+  - id: implement
+    command: speckit.implement
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}. Behavior-preserving: run the existing tests before and after each step; none may change outcome."
+
+  - id: local-gate
+    type: shell
+    timeout: 3600
+    run: bash "$HOME/.claude/speckit/gates/local-gate.sh"
+
+  - id: resync-check
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/resync-check.sh"
+
+  - id: review-push
+    type: gate
+    message: "Local gate and re-sync passed. Approve to push the branch, open the PR and wait for CI (one PR at a time)."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: push-branch
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/push-branch.sh"
+
+  - id: create-pr
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/create-pr.sh"
+
+  - id: request-review
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/request-review.sh"
+
+  - id: wait-for-ci
+    type: shell
+    timeout: 2700
+    run: bash "$HOME/.claude/speckit/gates/wait-for-ci.sh" --timeout 2400
+
+  - id: trigger-pr-ci
+    type: shell
+    timeout: 120
+    run: bash "$HOME/.claude/speckit/gates/trigger-pr-ci.sh"
+
+  - id: merge-pr
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/merge-pr.sh"
+
+  - id: summary
+    type: shell
+    run: |
+      echo "Branch: $(git rev-parse --abbrev-ref HEAD) at $(git rev-parse --short HEAD)"
+      jq -r '"PR #\(.id) in \(.repo): \(.url)"' .specify/run/pr.json
+      echo "CI green. Next: review, resolve comments, merge, then clean up the worktree."

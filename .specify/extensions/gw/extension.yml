@@ -1,0 +1,321 @@
+schema_version: "1.0"
+
+extension:
+  id: gw
+  name: "General Wisdom"
+  version: "2.1.0"
+  description: "GW cross-repo coordination (affected repositories, program home in gw-docs, multi-repo split, program roadmap roll-up, Jira program hierarchy), bug-signal intake for the core bug extension, and the per-command worktree and publish lifecycle"
+  author: General Wisdom
+  repository: https://bitbucket.org/ghostdogbase/gw-agents
+  license: UNLICENSED
+
+requires:
+  speckit_version: ">=1.3.2"
+  tools:
+    - name: jq
+      required: true
+    - name: npx
+      required: true
+
+provides:
+  commands:
+    - name: speckit.gw.impact
+      file: commands/speckit.gw.impact.md
+      description: "Fill in the spec's Affected repositories section from the GW repository graph and record whether the feature spans several repos"
+    - name: speckit.gw.split
+      file: commands/speckit.gw.split.md
+      description: "For a multi-repo (program) feature in gw-docs, write its coordination.json and create one child spec per repository in that repository's worktree"
+    - name: speckit.gw.roadmap-sync
+      file: commands/speckit.gw.roadmap-sync.md
+      description: "Roll program child-spec status up into gw-docs specs/roadmap.md and report drift between the program roadmap and the child specs"
+    - name: speckit.gw.jira-link
+      file: commands/speckit.gw.jira-link.md
+      description: "Parent a program child spec's Jira Epic under the program Objective and add Blocks links between sibling Epics from coordination.json"
+    - name: speckit.gw.bug-intake
+      file: commands/speckit.gw.bug-intake.md
+      description: "Capture a bug signal (sentry:, jira:, feedback:, recording: or free text) into .specify/bugs/<slug>/signal.md with PII redacted, then hand off to speckit.bug.assess"
+    - name: speckit.gw.worktree-start
+      file: commands/speckit.gw.worktree-start.md
+      description: "Start the calling artifact-producing command in its own git worktree under $PROJECT_ROOT/worktrees/ (fresh origin default branch, reused when present)"
+    - name: speckit.gw.publish
+      file: commands/speckit.gw.publish.md
+      description: "Commit only the calling command's own files, push and open the PR; merge it when the change is docs-only, run the local gate and leave it open for code"
+    - name: speckit.gw.cleanup
+      file: commands/speckit.gw.cleanup.md
+      description: "Post-merge cleanup: sync default branch, remove worktree, delete local branch once the PR has merged"
+
+  config:
+    - name: "gw-config.yml"
+      template: "gw-config.template.yml"
+      description: "Paths the gw commands read, relative to PROJECT_ROOT or the repository"
+      required: false
+
+# Hook priority orders hooks within an event (ascending, default 10, ties in install order).
+# worktree-start uses 1 so it runs before every other before_* hook; jira-link and roadmap-sync use 20
+# so they run after jira.specstoissues and roadmap.debrief; publish uses 30 so it runs last.
+hooks:
+  after_specify:
+    - command: speckit.gw.impact
+      optional: false
+      description: "Fill in Affected repositories and the multi-repo flag; move a multi-repo draft to the gw-docs program home"
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Commit this command's own files, push and open the PR; merge it when docs-only, gate and leave it open for code"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  after_tasks:
+    - command: speckit.gw.split
+      optional: false
+      description: "Write the program coordination.json and child specs when the feature spans several repositories (no-op for one repository)"
+    - command: speckit.gw.jira-link
+      optional: false
+      priority: 20
+      description: "Parent a child spec's Epic under the program Objective and link sibling Epics (no-op for a standalone spec)"
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Commit this command's own files, push and open the PR; merge it when docs-only, gate and leave it open for code"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  after_implement:
+    - command: speckit.gw.roadmap-sync
+      optional: false
+      priority: 20
+      description: "Roll child status up into gw-docs specs/roadmap.md and report drift (no-op for a standalone spec)"
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Commit this command's own files, push and open the PR; merge it when docs-only, gate and leave it open for code"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  before_constitution:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start this command in its own worktree from a fresh origin default branch"
+  after_constitution:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Commit this command's own files, push and open the PR; merge it when docs-only, gate and leave it open for code"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  before_specify:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start this command in its own worktree from a fresh origin default branch"
+  before_clarify:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start this command in its own worktree from a fresh origin default branch"
+  after_clarify:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Commit this command's own files, push and open the PR; merge it when docs-only, gate and leave it open for code"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  before_plan:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start this command in its own worktree from a fresh origin default branch"
+  after_plan:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Commit this command's own files, push and open the PR; merge it when docs-only, gate and leave it open for code"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  before_checklist:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start this command in its own worktree from a fresh origin default branch"
+  after_checklist:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Commit this command's own files, push and open the PR; merge it when docs-only, gate and leave it open for code"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  before_tasks:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start this command in its own worktree from a fresh origin default branch"
+  before_implement:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start this command in its own worktree from a fresh origin default branch"
+  before_converge:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start this command in its own worktree from a fresh origin default branch"
+  after_converge:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Commit this command's own files, push and open the PR; merge it when docs-only, gate and leave it open for code"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  before_bug_intake:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start the bug flow in its own worktree"
+  before_bug_assess:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start the bug assessment in its own worktree (no-op when already in one)"
+  after_bug_assess:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Publish the assessment: docs-only, merged automatically"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  before_bug_fix:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Work on the fix in the bug worktree (no-op when already in one)"
+  after_bug_test:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Run the local gate, push the fix and open the PR for review"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  before_assess_intake:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start the assessment in its own worktree"
+  after_assess_intake:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Publish the assessment step: docs-only, merged automatically"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  after_assess_research:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Publish the assessment step: docs-only, merged automatically"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  after_assess_define:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Publish the assessment step: docs-only, merged automatically"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  after_assess_shape:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Publish the assessment step: docs-only, merged automatically"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  after_assess_decide:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Publish the assessment step: docs-only, merged automatically"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  before_roadmap_write:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start the roadmap write in its own worktree (no-op when already in one)"
+  after_roadmap_write:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Publish the roadmap docs: docs-only, merged automatically"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  before_roadmap_debrief:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start the roadmap write in its own worktree (no-op when already in one)"
+  after_roadmap_debrief:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Publish the roadmap docs: docs-only, merged automatically"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+  before_roadmap_sync:
+    - command: speckit.gw.worktree-start
+      optional: false
+      priority: 1
+      description: "Start the roadmap write in its own worktree (no-op when already in one)"
+  after_roadmap_sync:
+    - command: speckit.gw.publish
+      optional: false
+      priority: 30
+      description: "Publish the roadmap docs: docs-only, merged automatically"
+    - command: speckit.gw.cleanup
+      optional: false
+      priority: 40
+      description: "Sync default branch, remove worktree and delete local branch once the PR has merged (defers silently if PR is not yet merged)"
+
+tags:
+  - "gw"
+  - "cross-repo"
+  - "bug"
+
+config:
+  defaults:
+    repositories_file: ".claude/repositories.json"
+    graph_file: "gw-agents/config/repository-graph.json"
+    program_home_repo: "gw-docs"
+    program_roadmap: "specs/roadmap.md"
+    coordination_file: "coordination.json"
+    affected_file: "affected-repos.json"

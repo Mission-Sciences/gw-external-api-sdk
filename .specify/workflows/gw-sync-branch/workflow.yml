@@ -1,0 +1,93 @@
+schema_version: "1.0"
+workflow:
+  id: "gw-sync-branch"
+  name: "GW Branch Synchronization"
+  version: "1.1.0"
+  author: "General Wisdom"
+  description: "Bring the current branch up to date with its target, re-run the local gate, and push"
+
+requires:
+  speckit_version: ">=1.3.2"
+  integrations:
+    any:
+      - "claude"
+      - "opencode"
+
+inputs:
+  sync_mode:
+    type: string
+    default: "merge"
+    enum: ["merge", "rebase", "fetch-only"]
+    prompt: "Sync mode: merge, rebase or fetch-only"
+  target_branch:
+    type: string
+    default: "origin/main"
+    prompt: "Target branch to sync from (<remote>/<branch>)"
+
+steps:
+  - id: fetch-target
+    type: shell
+    strict: true
+    env:
+      TARGET: "{{ inputs.target_branch }}"
+    run: |
+      case "$TARGET" in */*) ;; *) echo "FAIL fetch-target target must be <remote>/<branch>, got $TARGET" >&2; exit 1 ;; esac
+      git fetch --quiet "${TARGET%%/*}" "${TARGET#*/}"
+      echo "PASS fetch-target fetched $TARGET"
+
+  - id: check-behind
+    type: shell
+    strict: true
+    output_format: json
+    env:
+      TARGET: "{{ inputs.target_branch }}"
+    run: |
+      jq -cn --arg b "$(git rev-parse --abbrev-ref HEAD)" --argjson behind "$(git rev-list --count "HEAD..$TARGET")" \
+        --argjson ahead "$(git rev-list --count "$TARGET..HEAD")" '{branch: $b, behind: $behind, ahead: $ahead}'
+
+  - id: needs-sync
+    type: if
+    condition: "{{ steps.check-behind.output.data.behind > 0 and inputs.sync_mode != 'fetch-only' }}"
+    then:
+      - id: review-sync
+        type: gate
+        message: "{{ steps.check-behind.output.data.branch }} is {{ steps.check-behind.output.data.behind }} commit(s) behind {{ inputs.target_branch }} ({{ steps.check-behind.output.data.ahead }} ahead). Approve to {{ inputs.sync_mode }}, re-run the local gate and push."
+        options: [approve, reject]
+        on_reject: abort
+
+      - id: sync-branch
+        type: shell
+        strict: true
+        env:
+          TARGET: "{{ inputs.target_branch }}"
+          MODE: "{{ inputs.sync_mode }}"
+        run: |
+          case "$MODE" in
+            merge) git merge --no-edit "$TARGET" ;;
+            rebase) git rebase "$TARGET" ;;
+            *) echo "FAIL sync-branch unknown sync mode $MODE" >&2; exit 1 ;;
+          esac
+          echo "PASS sync-branch $MODE $TARGET"
+
+      - id: local-gate
+        type: shell
+        timeout: 3600
+        run: bash "$HOME/.claude/speckit/gates/local-gate.sh"
+
+      - id: push-updated
+        type: shell
+        strict: true
+        env:
+          MODE: "{{ inputs.sync_mode }}"
+        run: |
+          bash "$HOME/.claude/speckit/gates/push-branch.sh" --check-only
+          if [ "$MODE" == "rebase" ]; then git push --quiet --force-with-lease origin HEAD; else git push --quiet origin HEAD; fi
+          echo "PASS push-updated pushed $(git rev-parse --abbrev-ref HEAD)"
+
+  - id: summary
+    type: shell
+    strict: true
+    env:
+      TARGET: "{{ inputs.target_branch }}"
+    run: |
+      echo "Branch $(git rev-parse --abbrev-ref HEAD): $(git rev-list --count "HEAD..$TARGET") commit(s) behind $TARGET"

@@ -5,7 +5,7 @@
       "ES2022",
       "DOM"
     ],
-    "moduleResolution": "node16",
+    "moduleResolution": "bundler",
     "strict": true,
     "skipLibCheck": true,
     "declaration": true,
@@ -18,8 +18,7 @@
     "paths": {},
     "types": [
       "node"
-    ],
-    "module": "node16"
+    ]
   },
   "include": [
     "src"

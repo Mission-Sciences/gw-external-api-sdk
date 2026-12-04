@@ -1,0 +1,331 @@
+{
+  "consumer": {
+    "name": "gw-external-api-sdk"
+  },
+  "provider": {
+    "name": "gw-external-api"
+  },
+  "interactions": [
+    {
+      "description": "POST /v1/token (OIDC discovery + client_credentials exchange)",
+      "providerState": "valid service-account credentials are presented",
+      "request": {
+        "method": "POST",
+        "path": "/v1/token",
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        "body": "grant_type=client_credentials&client_id=test-client&client_secret=test-secret"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "access_token": "eyJhbGciOiJSUzI1NiJ9.test",
+          "expires_in": 3600,
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "description": "GET /v1/openapi.json — taxonomy entity-type discovery",
+      "providerState": "the API is available",
+      "request": {
+        "method": "GET",
+        "path": "/v1/openapi.json",
+        "headers": {
+          "Authorization": "Bearer <token>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "info": { "version": "1.0.0" },
+          "components": {
+            "schemas": {
+              "DirectionEntity": {
+                "properties": {
+                  "entityType": {
+                    "x-entity-types": [
+                      { "type": "person", "label": "Person", "identifiable": true, "category": "person" },
+                      { "type": "organization", "label": "Organization", "identifiable": true, "category": "object" },
+                      { "type": "vessel", "label": "Vessel", "identifiable": true, "category": "object" }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "POST /v1/entities/identify — identify a person mention",
+      "providerState": "the entity registry is available",
+      "request": {
+        "method": "POST",
+        "path": "/v1/entities/identify",
+        "headers": {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer <token>"
+        },
+        "body": {
+          "text": "Elon Musk founded SpaceX.",
+          "createMissing": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "entities": [
+            {
+              "mentionText": "Elon Musk",
+              "entityType": "person",
+              "confidence": 0.97,
+              "gwId": "gw:person:elon-1",
+              "canonicalName": "Elon Musk",
+              "resolved": true
+            }
+          ],
+          "meta": {
+            "nerUsed": true,
+            "prepassHits": 0
+          }
+        }
+      }
+    },
+    {
+      "description": "POST /v1/directions — get directions for a person entity",
+      "providerState": "a resolved person entity exists",
+      "request": {
+        "method": "POST",
+        "path": "/v1/directions",
+        "headers": {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer <token>"
+        },
+        "body": {
+          "entity": {
+            "canonicalId": "gw:person:elon-1",
+            "entityType": "person",
+            "entitySubtype": "default"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "entity": {
+            "canonicalId": "gw:person:elon-1",
+            "entityType": "person",
+            "entitySubtype": "default"
+          },
+          "directionTemplate": {
+            "entityType": "person",
+            "entitySubtype": "default",
+            "predicateBindings": [
+              {
+                "predicate": "HAS_EMAIL",
+                "bindings": [
+                  {
+                    "rank": 0,
+                    "datasetId": "d1e2f3a4-b5c6-7890-abcd-ef1234567890",
+                    "datasetName": "People Data Labs",
+                    "operationId": "search_by_name",
+                    "paramTemplate": {
+                      "name": "{{subjectName}}"
+                    }
+                  }
+                ]
+              }
+            ],
+            "uncoveredPredicates": []
+          },
+          "selectionSource": "mdi",
+          "uncoveredPredicates": []
+        }
+      }
+    },
+    {
+      "description": "POST /v1/queries — submit a dataset query",
+      "providerState": "the account has sufficient balance",
+      "request": {
+        "method": "POST",
+        "path": "/v1/queries",
+        "headers": {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer <token>",
+          "Idempotency-Key": "test-idempotency-key"
+        },
+        "body": {
+          "datasetId": "d1e2f3a4-b5c6-7890-abcd-ef1234567890",
+          "operationId": "search_by_name",
+          "parameters": {
+            "name": "Elon Musk"
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "queryId": "qry_01JTEST001",
+          "status": "pending",
+          "tokensReserved": 10,
+          "submittedAt": "2026-01-01T00:00:00Z",
+          "pollAfterSeconds": 3
+        }
+      }
+    },
+    {
+      "description": "GET /v1/queries/{queryId} — poll query status (completed)",
+      "providerState": "query qry_01JTEST001 is completed",
+      "request": {
+        "method": "GET",
+        "path": "/v1/queries/qry_01JTEST001",
+        "headers": {
+          "Authorization": "Bearer <token>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "queryId": "qry_01JTEST001",
+          "status": "completed",
+          "tokensReserved": 10,
+          "tokensCost": 8,
+          "recordCount": 1,
+          "submittedAt": "2026-01-01T00:00:00Z",
+          "completedAt": "2026-01-01T00:00:08Z"
+        }
+      }
+    },
+    {
+      "description": "GET /v1/queries/{queryId}/results — fetch result records",
+      "providerState": "query qry_01JTEST001 is completed with one result",
+      "request": {
+        "method": "GET",
+        "path": "/v1/queries/qry_01JTEST001/results",
+        "headers": {
+          "Authorization": "Bearer <token>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "queryId": "qry_01JTEST001",
+          "resultCount": 1,
+          "results": [
+            {
+              "entityType": "person",
+              "gwId": "gw:person:elon-1",
+              "name": "Elon Musk",
+              "email": "elon@example.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "POST /v1/datasets/{datasetId}/queries/estimate — estimate query cost",
+      "providerState": "the dataset is accessible",
+      "request": {
+        "method": "POST",
+        "path": "/v1/datasets/d1e2f3a4-b5c6-7890-abcd-ef1234567890/queries/estimate",
+        "headers": {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer <token>"
+        },
+        "body": {
+          "operationId": "search_by_name",
+          "parameters": {
+            "name": "Elon Musk"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "estimatedTokens": 10,
+          "maxRecords": 50
+        }
+      }
+    },
+    {
+      "description": "GET /v1/account/balance — read token balance",
+      "providerState": "the service account has a balance",
+      "request": {
+        "method": "GET",
+        "path": "/v1/account/balance",
+        "headers": {
+          "Authorization": "Bearer <token>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "orgId": "org_01JTEST",
+          "available": 9000,
+          "reserved": 500,
+          "total": 9500
+        }
+      }
+    },
+    {
+      "description": "GET /v1/account/usage — read usage for a date range",
+      "providerState": "the service account has usage data",
+      "request": {
+        "method": "GET",
+        "path": "/v1/account/usage",
+        "headers": {
+          "Authorization": "Bearer <token>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "serviceAccountId": "gwsa_01JTEST",
+          "orgId": "org_01JTEST",
+          "from": "2026-09-01",
+          "to": "2026-09-30",
+          "queryCount": 42,
+          "tokensReserved": 3800,
+          "requestCount": 120
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "2.0.0"
+    }
+  }
+}

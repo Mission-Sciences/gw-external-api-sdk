@@ -1,5 +1,231 @@
-/** Queries module placeholder. */
+/**
+ * QueriesModule — submit async dataset queries and poll for completion.
+ *
+ * submit()   POST /v1/queries (with idempotency key)
+ * lookup()   GET  /v1/queries/{queryId}
+ * wait()     Polls GET /v1/queries/{queryId} at API-suggested intervals until terminal.
+ *
+ * Results are accessed lazily via rawRecords() / profiles() / files() on the
+ * returned QueryResult. Each method is a one-shot async iterable; call it at
+ * most once and consume it in full.
+ */
+
+import { randomUUID } from 'node:crypto';
+import type { HttpClient } from '../http/client.js';
+import type { Query, QueryResult, QueryStatus } from '../types/query.js';
+import type { NormalizedProfile } from '../types/profile.js';
+import type { StoredFile } from '../types/file.js';
+import type { components } from '../generated/api.js';
+import { SpendingLimitError } from '../errors/index.js';
+
+type ApiQueryStatus = components['schemas']['QueryStatus'];
+type ApiQueryResultsResponse = components['schemas']['QueryResultsResponse'];
+type ApiQueryAccepted = components['schemas']['QueryAccepted'];
+
+const TERMINAL_STATUSES = new Set<string>(['completed', 'failed', 'expired']);
+const DEFAULT_POLL_INTERVAL_MS = 3_000;
+const DEFAULT_TIMEOUT_MS = 120_000;
+
 export interface QueriesModule {
-  submit(request: unknown, options?: { idempotencyKey?: string; budget?: { perQuery?: number }; throwOnFailure?: boolean }): Promise<import('../types/query.js').Query>;
-  lookup(id: string): Promise<import('../types/query.js').Query>;
+  submit(
+    request: {
+      datasetId: string;
+      operationId: string;
+      parameters?: Record<string, unknown>;
+      maxRecords?: number;
+    },
+    options?: {
+      idempotencyKey?: string;
+      budget?: { perQuery?: number };
+      throwOnFailure?: boolean;
+    },
+  ): Promise<Query>;
+
+  lookup(id: string): Promise<Query>;
+}
+
+/** @internal — also used by DirectionsModuleImpl */
+export class QueriesModuleImpl implements QueriesModule {
+  private readonly http: HttpClient;
+
+  constructor(http: HttpClient) {
+    this.http = http;
+  }
+
+  async submit(
+    request: {
+      datasetId: string;
+      operationId: string;
+      parameters?: Record<string, unknown>;
+      maxRecords?: number;
+    },
+    options?: {
+      idempotencyKey?: string;
+      budget?: { perQuery?: number };
+      throwOnFailure?: boolean;
+    },
+  ): Promise<Query> {
+    const idempotencyKey = options?.idempotencyKey ?? randomUUID();
+
+    const accepted = await this.http.request<ApiQueryAccepted>('POST', '/v1/queries', {
+      body: {
+        datasetId: request.datasetId,
+        operationId: request.operationId,
+        parameters: request.parameters,
+        maxRecords: request.maxRecords,
+      },
+      idempotencyKey,
+    });
+
+    if (
+      options?.budget?.perQuery !== undefined &&
+      accepted.tokensReserved > options.budget.perQuery
+    ) {
+      throw new SpendingLimitError(
+        `Reserved tokens (${accepted.tokensReserved}) exceed the per-query budget (${options.budget.perQuery}).`,
+      );
+    }
+
+    return makeQuery(accepted.queryId, this.http, {
+      throwOnFailure: options?.throwOnFailure ?? false,
+    });
+  }
+
+  async lookup(id: string): Promise<Query> {
+    // Verify the query exists before returning.
+    await this.http.request<ApiQueryStatus>('GET', `/v1/queries/${id}`);
+    return makeQuery(id, this.http, { throwOnFailure: false });
+  }
+}
+
+function makeQuery(
+  queryId: string,
+  http: HttpClient,
+  _opts: { throwOnFailure: boolean },
+): Query {
+  return {
+    id: queryId,
+    async wait(
+      waitOptions?: { timeout?: number },
+    ): Promise<QueryResult | { timedOut: true }> {
+      const timeoutMs = waitOptions?.timeout ?? DEFAULT_TIMEOUT_MS;
+      const deadline = Date.now() + timeoutMs;
+
+      let status: ApiQueryStatus | null = null;
+
+      while (Date.now() < deadline) {
+        status = await http.request<ApiQueryStatus>('GET', `/v1/queries/${queryId}`);
+
+        if (TERMINAL_STATUSES.has(status.status)) break;
+
+        const pollDelay = (status.pollAfterSeconds ?? DEFAULT_POLL_INTERVAL_MS / 1000) * 1000;
+        const remaining = deadline - Date.now();
+        await sleep(Math.min(pollDelay, remaining));
+      }
+
+      if (!status || !TERMINAL_STATUSES.has(status.status)) {
+        return { timedOut: true };
+      }
+
+      return makeQueryResult(queryId, status, http);
+    },
+  };
+}
+
+function makeQueryResult(
+  queryId: string,
+  status: ApiQueryStatus,
+  http: HttpClient,
+): QueryResult {
+  const sdkStatus = apiStatusToSdk(status.status);
+
+  return {
+    status: sdkStatus,
+    errors:
+      status.error
+        ? [{ input: queryId, code: 'QUERY_FAILED', message: status.error, retryable: false }]
+        : [],
+    cost: {
+      estimated: status.tokensReserved,
+      reserved: status.tokensReserved,
+      final: status.tokensCost ?? null,
+    },
+    recordCount: status.recordCount ?? 0,
+    hasMore: false,
+    expiresAt: null,
+
+    async *rawRecords(): AsyncIterable<unknown> {
+      const resp = await http.request<ApiQueryResultsResponse>(
+        'GET',
+        `/v1/queries/${queryId}/results`,
+      );
+      for (const record of resp.results ?? []) {
+        yield record;
+      }
+    },
+
+    async *profiles(): AsyncIterable<NormalizedProfile> {
+      const resp = await http.request<ApiQueryResultsResponse>(
+        'GET',
+        `/v1/queries/${queryId}/results`,
+      );
+      for (const record of resp.results ?? []) {
+        yield recordToProfile(record as Record<string, unknown>);
+      }
+    },
+
+    files(): AsyncIterable<StoredFile> {
+      // The External API does not expose a dedicated files endpoint.
+      return (async function* () {
+        // No-op — yield nothing.
+      })();
+    },
+  };
+}
+
+/** Map API status enum to SDK QueryStatus type. */
+function apiStatusToSdk(apiStatus: string): QueryStatus {
+  switch (apiStatus) {
+    case 'pending': return 'pending';
+    case 'executing': return 'running';
+    case 'completed': return 'completed';
+    case 'failed': return 'failed';
+    case 'expired': return 'expired';
+    default: return 'failed';
+  }
+}
+
+/** Normalize a raw record into a NormalizedProfile. */
+function recordToProfile(record: Record<string, unknown>): NormalizedProfile {
+  const gwId = typeof record['gwId'] === 'string' ? record['gwId'] : undefined;
+  const entityType = typeof record['entityType'] === 'string' ? record['entityType'] : 'unknown';
+  const sourceQuery = typeof record['_queryId'] === 'string' ? record['_queryId'] : '';
+  const sourceDataset = typeof record['_datasetId'] === 'string' ? record['_datasetId'] : '';
+
+  // Convert flat record fields to AttributeValue arrays.
+  const attributes: Record<string, { value: unknown; sourceDataset: string; sourceQuery: string }[]> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (key.startsWith('_') || key === 'gwId' || key === 'entityType') continue;
+    attributes[key] = [{ value, sourceDataset, sourceQuery }];
+  }
+
+  return {
+    gwId,
+    entityType,
+    attributes,
+    valuesOf(attribute: string) {
+      return attributes[attribute] ?? [];
+    },
+    plain() {
+      const out: Record<string, unknown> = {};
+      for (const [key, vals] of Object.entries(attributes)) {
+        out[key] = vals.length === 1 ? vals[0]!.value : vals.map((v) => v.value);
+      }
+      return out;
+    },
+  };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }

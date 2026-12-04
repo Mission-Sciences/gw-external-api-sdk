@@ -1,0 +1,255 @@
+resource_types:
+- name: pull-request
+  type: registry-image
+  check_every: 24h
+  source:
+    repository: bitbucket-pr-resource
+    tag: v4
+    aws_access_key_id: ((ecr-access-key-id))
+    aws_secret_access_key: ((ecr-secret-access-key))
+    aws_region: us-east-1
+    aws_account_id: '540845145946'
+
+pipeline-image: &pipeline-image
+  type: registry-image
+  source: &pipeline-image-source
+    repository: gw-pipeline
+    tag: ((pipeline-image-tag))
+    aws_access_key_id: ((ecr-access-key-id))
+    aws_secret_access_key: ((ecr-secret-access-key))
+    aws_region: us-east-1
+
+resources:
+- name: gw-external-api-sdk
+  type: git
+  check_every: 10m
+  source:
+    uri: git@bitbucket.org:ghostdogbase/gw-external-api-sdk.git
+    branch: main
+    private_key: ((github-private-key))
+- name: gw-external-api-sdk-pr
+  type: pull-request
+  check_every: 1m
+  source:
+    workspace: ghostdogbase
+    repo_slug: gw-external-api-sdk
+    private_key: ((github-private-key))
+    access_token: ((bitbucket-access-token))
+- name: gw-external-api-sdk-pipeline
+  type: git
+  check_every: 10m
+  source:
+    uri: git@bitbucket.org:ghostdogbase/gw-external-api-sdk.git
+    branch: main
+    private_key: ((github-private-key))
+    paths:
+    - concourse/pipeline.yml
+
+install-deps-task: &install-deps-task
+  platform: linux
+  image_resource:
+    type: registry-image
+    source: *pipeline-image-source
+  inputs:
+  - name: gw-external-api-sdk
+  outputs:
+  - name: gw-external-api-sdk-deps
+  run:
+    path: sh
+    args:
+    - -exc
+    - |
+      cp -r gw-external-api-sdk/. gw-external-api-sdk-deps/
+      cd gw-external-api-sdk-deps
+      npm ci
+
+lint-task: &lint-task
+  platform: linux
+  image_resource:
+    type: registry-image
+    source: *pipeline-image-source
+  inputs:
+  - name: gw-external-api-sdk-deps
+  run:
+    path: sh
+    args:
+    - -exc
+    - |
+      cd gw-external-api-sdk-deps
+      npm run lint
+
+typecheck-task: &typecheck-task
+  platform: linux
+  image_resource:
+    type: registry-image
+    source: *pipeline-image-source
+  inputs:
+  - name: gw-external-api-sdk-deps
+  run:
+    path: sh
+    args:
+    - -exc
+    - |
+      cd gw-external-api-sdk-deps
+      npm run typecheck
+
+test-task: &test-task
+  platform: linux
+  image_resource:
+    type: registry-image
+    source: *pipeline-image-source
+  inputs:
+  - name: gw-external-api-sdk-deps
+  run:
+    path: sh
+    args:
+    - -exc
+    - |
+      cd gw-external-api-sdk-deps
+      npm test
+
+jobs:
+- name: pr-check
+  serial: true
+  plan:
+  - get: gw-external-api-sdk-pr
+    trigger: true
+  - put: gw-external-api-sdk-pr
+    params:
+      repository: gw-external-api-sdk-pr
+      action: change-build-status
+      state: INPROGRESS
+  - task: install-deps
+    input_mapping:
+      gw-external-api-sdk: gw-external-api-sdk-pr
+    config: *install-deps-task
+  - in_parallel:
+    - task: lint
+      config: *lint-task
+    - task: typecheck
+      config: *typecheck-task
+    - task: test
+      config: *test-task
+  on_success:
+    put: gw-external-api-sdk-pr
+    params:
+      repository: gw-external-api-sdk-pr
+      action: change-build-status
+      state: SUCCESSFUL
+  on_failure:
+    put: gw-external-api-sdk-pr
+    params:
+      repository: gw-external-api-sdk-pr
+      action: change-build-status
+      state: FAILED
+  on_error:
+    put: gw-external-api-sdk-pr
+    params:
+      repository: gw-external-api-sdk-pr
+      action: change-build-status
+      state: FAILED
+
+- name: build-and-publish
+  serial: true
+  plan:
+  - get: gw-external-api-sdk
+    trigger: true
+  - task: install-deps
+    config: *install-deps-task
+  - in_parallel:
+    - task: lint
+      config: *lint-task
+    - task: typecheck
+      config: *typecheck-task
+    - task: test
+      config: *test-task
+  - task: build
+    config:
+      platform: linux
+      image_resource:
+        type: registry-image
+        source: *pipeline-image-source
+      inputs:
+      - name: gw-external-api-sdk-deps
+      outputs:
+      - name: gw-external-api-sdk-built
+      run:
+        path: sh
+        args:
+        - -exc
+        - |
+          cp -r gw-external-api-sdk-deps/. gw-external-api-sdk-built/
+          cd gw-external-api-sdk-built
+          npm run build
+  - task: publish
+    config:
+      platform: linux
+      image_resource:
+        type: registry-image
+        source: *pipeline-image-source
+      inputs:
+      - name: gw-external-api-sdk-built
+      run:
+        path: sh
+        args:
+        - -exc
+        - |
+          cd gw-external-api-sdk-built
+          npm publish --provenance --access public
+      params:
+        NODE_AUTH_TOKEN: ((npm-token))
+  on_success:
+    task: notify-success
+    config:
+      platform: linux
+      image_resource:
+        type: registry-image
+        source:
+          repository: gw-curl
+          tag: 8.7.1
+          aws_access_key_id: ((ecr-access-key-id))
+          aws_secret_access_key: ((ecr-secret-access-key))
+          aws_region: us-east-1
+      params:
+        SLACK_BOT_TOKEN: ((slack-bot-token))
+        SLACK_CHANNEL: "#gw-deployments-internal"
+      run:
+        path: /bin/sh
+        args:
+        - -c
+        - |
+          curl -s -X POST https://slack.com/api/chat.postMessage \
+            -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"channel\":\"$SLACK_CHANNEL\",\"text\":\":white_check_mark: *gw-external-api-sdk* publish succeeded (<${ATC_EXTERNAL_URL}/teams/main/pipelines/gw-external-api-sdk/jobs/build-and-publish|build>)\"}" || true
+  on_failure:
+    task: notify-failure
+    config:
+      platform: linux
+      image_resource:
+        type: registry-image
+        source:
+          repository: gw-curl
+          tag: 8.7.1
+          aws_access_key_id: ((ecr-access-key-id))
+          aws_secret_access_key: ((ecr-secret-access-key))
+          aws_region: us-east-1
+      params:
+        SLACK_BOT_TOKEN: ((slack-bot-token))
+        SLACK_CHANNEL: "#gw-deployments-internal"
+      run:
+        path: /bin/sh
+        args:
+        - -c
+        - |
+          curl -s -X POST https://slack.com/api/chat.postMessage \
+            -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"channel\":\"$SLACK_CHANNEL\",\"text\":\":x: *gw-external-api-sdk* publish failed (<${ATC_EXTERNAL_URL}/teams/main/pipelines/gw-external-api-sdk/jobs/build-and-publish|build>)\"}" || true
+
+- name: set-pipeline
+  plan:
+  - get: gw-external-api-sdk-pipeline
+    trigger: true
+  - set_pipeline: self
+    file: gw-external-api-sdk-pipeline/concourse/pipeline.yml

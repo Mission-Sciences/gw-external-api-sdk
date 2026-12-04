@@ -14,4 +14,4 @@ echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" >> ~/.npmrc
 echo "Configured npm with token from SSM"
 
 cd gw-external-api-sdk-built
-npm publish --provenance --access public
+npm publish --access public

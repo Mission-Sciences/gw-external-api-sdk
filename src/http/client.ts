@@ -1,0 +1,222 @@
+/**
+ * HttpClient — fetch-based HTTP client for the General Wisdom External API.
+ *
+ * Handles:
+ * - OIDC discovery and token exchange (client credentials grant)
+ * - Token cache with proactive renewal 60 s before expiry
+ * - Shared renewal promise to serialise concurrent first-call token fetches
+ * - Retry on 429 with Retry-After header, up to `retries` attempts
+ * - Idempotency-Key header injection
+ * - Credential redaction from all error messages
+ * - Typed error mapping from HTTP status codes
+ */
+
+import {
+  AccessError,
+  ApiError,
+  AuthError,
+  InsufficientBalanceError,
+  NotFoundError,
+  ThrottledError,
+  ValidationError,
+} from '../errors/index.js';
+
+interface TokenCacheEntry {
+  token: string;
+  expiresAt: number;
+}
+
+export class HttpClient {
+  private readonly baseUrl: string;
+  private readonly clientId: string;
+  private readonly clientSecret: string;
+  private readonly retries: number;
+
+  private tokenCache: TokenCacheEntry | null = null;
+  private tokenRenewalPromise: Promise<string> | null = null;
+  private tokenEndpoint: string | null = null;
+
+  constructor(
+    baseUrl: string,
+    clientId: string,
+    clientSecret: string,
+    retries = 3,
+  ) {
+    this.baseUrl = baseUrl;
+    this.clientId = clientId;
+    this.clientSecret = clientSecret;
+    this.retries = retries;
+  }
+
+  private async resolveTokenEndpoint(): Promise<string> {
+    if (this.tokenEndpoint) return this.tokenEndpoint;
+    const res = await fetch(`${this.baseUrl}/.well-known/openid-configuration`);
+    if (!res.ok) {
+      throw new ApiError(
+        `OIDC discovery failed: ${res.status}`,
+        'OIDC_DISCOVERY_FAILED',
+        res.status,
+      );
+    }
+    const cfg = (await res.json()) as { token_endpoint: string };
+    this.tokenEndpoint = cfg.token_endpoint;
+    return this.tokenEndpoint;
+  }
+
+  private async acquireToken(): Promise<string> {
+    const now = Date.now();
+    // Serve from cache if more than 60 s remains.
+    if (this.tokenCache && this.tokenCache.expiresAt - now > 60_000) {
+      return this.tokenCache.token;
+    }
+    // Serialise concurrent renewal requests.
+    if (this.tokenRenewalPromise) return this.tokenRenewalPromise;
+
+    this.tokenRenewalPromise = this.exchangeToken().finally(() => {
+      this.tokenRenewalPromise = null;
+    });
+    return this.tokenRenewalPromise;
+  }
+
+  private async exchangeToken(): Promise<string> {
+    const endpoint = await this.resolveTokenEndpoint();
+    const body = new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: this.clientId,
+      client_secret: this.clientSecret,
+    });
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+
+    if (!res.ok) {
+      const raw = await res.text().catch(() => '');
+      const safeBody = this.scrubCredentials(raw);
+      throw new AuthError(
+        `Token exchange failed (${res.status})${safeBody ? ': ' + safeBody : ''}`,
+        'TOKEN_EXCHANGE_FAILED',
+        res.status,
+      );
+    }
+
+    const data = (await res.json()) as { access_token: string; expires_in?: number };
+    const expiresIn = (data.expires_in ?? 3600) * 1000;
+    this.tokenCache = { token: data.access_token, expiresAt: Date.now() + expiresIn };
+    return data.access_token;
+  }
+
+  /** Remove the client secret (and ID) from any string before it surfaces in errors. */
+  private scrubCredentials(text: string): string {
+    return text
+      .replace(new RegExp(escapeRegex(this.clientSecret), 'g'), '[CLIENT_SECRET]')
+      .replace(new RegExp(escapeRegex(this.clientId), 'g'), '[CLIENT_ID]');
+  }
+
+  async request<T>(
+    method: string,
+    path: string,
+    options: {
+      body?: unknown;
+      idempotencyKey?: string;
+      headers?: Record<string, string>;
+    } = {},
+  ): Promise<T> {
+    const { body, idempotencyKey, headers: extraHeaders = {} } = options;
+
+    for (let attempt = 0; attempt <= this.retries; attempt++) {
+      const token = await this.acquireToken();
+
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token}`,
+        ...extraHeaders,
+      };
+      if (body !== undefined) headers['Content-Type'] = 'application/json';
+      if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+
+      const res = await fetch(`${this.baseUrl}${path}`, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+
+      if (res.status === 429) {
+        if (attempt === this.retries) {
+          const requestId = res.headers.get('x-request-id') ?? undefined;
+          throw new ThrottledError(
+            'Rate limit exceeded after retries',
+            'rate_limit_exceeded',
+            429,
+            requestId,
+          );
+        }
+        const retryAfterHeader = res.headers.get('Retry-After');
+        const delayMs = retryAfterHeader
+          ? parseInt(retryAfterHeader, 10) * 1000
+          : 1_000 * 2 ** attempt;
+        await sleep(delayMs);
+        continue;
+      }
+
+      if (!res.ok) {
+        await this.raiseForStatus(res);
+      }
+
+      if (res.status === 204) return undefined as T;
+      return (await res.json()) as T;
+    }
+
+    // Unreachable — loop always exits via return or throw above.
+    throw new ApiError('Unexpected retry loop exit', 'INTERNAL', 500);
+  }
+
+  private async raiseForStatus(res: Response): Promise<never> {
+    let body: Record<string, unknown> = {};
+    try {
+      body = (await res.json()) as Record<string, unknown>;
+    } catch {
+      // Ignore parse failure — treat as empty body.
+    }
+
+    const code = typeof body['code'] === 'string' ? body['code'] : 'api_error';
+    const detail = typeof body['detail'] === 'string' ? body['detail'] : res.statusText;
+    const safeMessage = this.scrubCredentials(detail);
+    const requestId =
+      res.headers.get('x-request-id') ??
+      (typeof body['requestId'] === 'string' ? body['requestId'] : undefined);
+
+    switch (res.status) {
+      case 400: {
+        const fields = Array.isArray(body['errors'])
+          ? (body['errors'] as Array<{ field: string; code: string; message: string }>)
+          : [];
+        throw new ValidationError(safeMessage, code, 400, fields, requestId ?? undefined);
+      }
+      case 401:
+        throw new AuthError(safeMessage, code, 401, requestId ?? undefined);
+      case 402:
+        throw new InsufficientBalanceError(safeMessage, code, 402, requestId ?? undefined);
+      case 403:
+        if (code === 'insufficient_scope') {
+          const requirement =
+            typeof body['requirement'] === 'string' ? body['requirement'] : code;
+          throw new AccessError(safeMessage, code, 403, requirement, requestId ?? undefined);
+        }
+        throw new AuthError(safeMessage, code, 403, requestId ?? undefined);
+      case 404:
+        throw new NotFoundError(safeMessage, code, 404, requestId ?? undefined);
+      default:
+        throw new ApiError(safeMessage, code, res.status, requestId ?? undefined);
+    }
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

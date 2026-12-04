@@ -3,14 +3,35 @@
  *
  * Instantiate once with service-account credentials. All SDK methods are
  * accessible via this instance. Token renewal and rate-limit handling are
- * automatic.
+ * automatic and transparent to the caller.
+ *
+ * @example
+ * ```typescript
+ * const gw = new GeneralWisdom({
+ *   clientId: process.env.GW_CLIENT_ID!,
+ *   clientSecret: process.env.GW_CLIENT_SECRET!,
+ *   environment: 'dev',
+ * });
+ * ```
  */
 
+import { HttpClient } from '../http/client.js';
 import type { DirectionsModule } from '../modules/directions.js';
+import { DirectionsModuleImpl } from '../modules/directions.js';
 import type { QueriesModule } from '../modules/queries.js';
+import { QueriesModuleImpl } from '../modules/queries.js';
 import type { SourcesModule } from '../modules/sources.js';
+import { SourcesModuleImpl } from '../modules/sources.js';
 import type { SubjectsModule } from '../modules/subjects.js';
+import { SubjectsModuleImpl } from '../modules/subjects.js';
 import type { TaxonomyModule } from '../modules/taxonomy.js';
+import { TaxonomyModuleImpl } from '../modules/taxonomy.js';
+import { CONTRACT_VERSION } from '../generated/contract-version.js';
+
+const BASE_URLS: Record<'dev' | 'prod', string> = {
+  dev: 'https://external.dev.generalwisdom.io',
+  prod: 'https://external.generalwisdom.io',
+};
 
 export interface GeneralWisdomOptions {
   /** Service-account client ID. */
@@ -23,7 +44,7 @@ export interface GeneralWisdomOptions {
    */
   environment?: 'dev' | 'prod';
   /**
-   * Override the API base URL for testing.
+   * Override the API base URL for testing or local environments.
    * Takes precedence over `environment`.
    */
   address?: string;
@@ -42,41 +63,112 @@ export interface GeneralWisdomOptions {
   };
 }
 
-/** Placeholder for the full GeneralWisdom client. */
+/** General Wisdom SDK client. Instantiate once and reuse across requests. */
 export class GeneralWisdom {
-  readonly subjects!: SubjectsModule;
-  readonly directions!: DirectionsModule;
-  readonly queries!: QueriesModule;
-  readonly sources!: SourcesModule;
-  readonly taxonomy!: TaxonomyModule;
+  readonly subjects: SubjectsModule;
+  readonly directions: DirectionsModule;
+  readonly queries: QueriesModule;
+  readonly sources: SourcesModule;
+  readonly taxonomy: TaxonomyModule;
 
-  constructor(_options: GeneralWisdomOptions) {
+  private readonly http: HttpClient;
+  private readonly defaultBudget: GeneralWisdomOptions['budget'];
+
+  constructor(options: GeneralWisdomOptions) {
     // Detect browser environment and refuse startup.
     if (typeof (globalThis as Record<string, unknown>)['window'] !== 'undefined') {
       throw new Error(
         'GeneralWisdom SDK is for server-side use only. ' +
           'It cannot be used in a browser because it handles service-account credentials. ' +
-          'Use a backend proxy to call the External API from a frontend application.'
+          'Use a backend proxy to call the External API from a frontend application.',
       );
     }
-    // Full implementation delivered in T-04 through T-11.
-    throw new Error(
-      'GeneralWisdom SDK scaffold — full implementation in progress (T-04 to T-11).'
+
+    const baseUrl = options.address ?? BASE_URLS[options.environment ?? 'prod'];
+    this.http = new HttpClient(
+      baseUrl,
+      options.clientId,
+      options.clientSecret,
+      options.retries ?? 3,
     );
+    this.defaultBudget = options.budget;
+
+    // Create modules.
+    const subjectsImpl = new SubjectsModuleImpl(this.http);
+    const queriesImpl = new QueriesModuleImpl(this.http);
+    const directionsImpl = new DirectionsModuleImpl(this.http);
+    const sourcesImpl = new SourcesModuleImpl(this.http);
+    const taxonomyImpl = new TaxonomyModuleImpl(this.http);
+
+    // Wire the directions → queries circular dependency without exposing internals.
+    directionsImpl._setQueriesGetter(() => queriesImpl);
+
+    this.subjects = subjectsImpl;
+    this.queries = queriesImpl;
+    this.directions = directionsImpl;
+    this.sources = sourcesImpl;
+    this.taxonomy = taxonomyImpl;
   }
 
-  /** Read the account token balance. */
+  /**
+   * Read the account token balance.
+   * Requires the `ext/account.read` scope.
+   */
   async balance(): Promise<{ available: number; reserved: number; total: number }> {
-    throw new Error('Not yet implemented.');
+    const resp = await this.http.request<{
+      available: number;
+      reserved: number;
+      total: number;
+    }>('GET', '/v1/account/balance');
+    return { available: resp.available, reserved: resp.reserved, total: resp.total };
   }
 
-  /** Read token usage for a given period. */
-  async usage(_period: { from: Date; to: Date }): Promise<{ tokens: number }> {
-    throw new Error('Not yet implemented.');
+  /**
+   * Read token usage for a given period.
+   * Requires the `ext/account.read` scope.
+   */
+  async usage(period: { from: Date; to: Date }): Promise<{ tokens: number }> {
+    const from = period.from.toISOString().split('T')[0]!;
+    const to = period.to.toISOString().split('T')[0]!;
+    const resp = await this.http.request<{ tokensReserved: number }>(
+      'GET',
+      `/v1/account/usage?from=${from}&to=${to}`,
+    );
+    return { tokens: resp.tokensReserved };
   }
 
-  /** Version of the External API OpenAPI spec this SDK was built from. */
+  /**
+   * Estimate the cost of a query request.
+   * Returns the estimate or throws `ValidationError` / `InsufficientBalanceError`.
+   */
+  async price(
+    request: {
+      datasetId: string;
+      operationId: string;
+      parameters?: Record<string, unknown>;
+      maxRecords?: number;
+    },
+    _params?: { budget?: { perQuery?: number } },
+  ): Promise<{ estimatedTokens: number; reservedTokens: number }> {
+    const resp = await this.http.request<{ estimatedTokens: number }>(
+      'POST',
+      `/v1/datasets/${encodeURIComponent(request.datasetId)}/queries/estimate`,
+      {
+        body: {
+          operationId: request.operationId,
+          parameters: request.parameters,
+          maxRecords: request.maxRecords,
+        },
+      },
+    );
+    return { estimatedTokens: resp.estimatedTokens, reservedTokens: resp.estimatedTokens };
+  }
+
+  /**
+   * Version of the External API OpenAPI spec this SDK was built from.
+   * Use for client-side contract compatibility checks.
+   */
   static contractVersion(): string {
-    return '0.0.0-placeholder';
+    return CONTRACT_VERSION;
   }
 }

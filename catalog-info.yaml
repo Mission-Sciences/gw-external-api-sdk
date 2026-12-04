@@ -1,0 +1,19 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: gw-external-api-sdk
+  title: External API SDK
+  description: TypeScript SDK for the General Wisdom External API — wraps gw-external-api to handle credentials, pacing, polling and paging; presents the platform vocabulary to external integrators
+  annotations:
+    bitbucket.org/project-slug: ghostdogbase/gw-external-api-sdk
+    concourse.ci/pipeline: gw-external-api-sdk
+  tags:
+    - typescript
+    - sdk
+    - library
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:ghostdogbase
+  dependsOn:
+    - component:gw-external-api

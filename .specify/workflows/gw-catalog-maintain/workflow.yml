@@ -1,0 +1,117 @@
+schema_version: "1.0"
+workflow:
+  id: "gw-catalog-maintain"
+  name: "GW Catalog Maintenance"
+  version: "1.0.0"
+  author: "General Wisdom"
+  description: "Add or update a repository's Backstage catalog-info.yaml from the reference source"
+
+requires:
+  speckit_version: ">=1.3.2"
+  integrations:
+    any:
+      - "claude"
+      - "opencode"
+
+inputs:
+  repo:
+    type: string
+    required: true
+    prompt: "Repository name to catalog (must exist in repositories.json)"
+
+steps:
+  - id: specify
+    command: speckit.specify
+    integration: "auto"
+    input:
+      args: "Generate or update catalog-info.yaml for repository {{ inputs.repo }} under the Backstage catalog components source directory (${BACKSTAGE_CATALOG_SOURCE})"
+
+  - id: review-spec
+    type: gate
+    message: "Review the generated spec before planning."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: plan
+    command: speckit.plan
+    integration: "auto"
+
+  - id: review-plan
+    type: gate
+    message: "Review the plan before generating tasks."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: tasks
+    command: speckit.tasks
+    integration: "auto"
+
+  - id: analyze
+    command: speckit.analyze
+    integration: "auto"
+
+  - id: review-tasks
+    type: gate
+    message: "Review the task list and analysis report before implementing."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: branch-check
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/push-branch.sh" --check-only
+
+  - id: open-pr-check
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/open-pr-check.sh"
+
+  - id: implement
+    command: speckit.implement
+    integration: "auto"
+
+  - id: local-gate
+    type: shell
+    timeout: 3600
+    run: bash "$HOME/.claude/speckit/gates/local-gate.sh"
+
+  - id: resync-check
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/resync-check.sh"
+
+  - id: review-push
+    type: gate
+    message: "Local gate and re-sync passed. Approve to push the branch, open the PR and wait for CI."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: push-branch
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/push-branch.sh"
+
+  - id: create-pr
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/create-pr.sh"
+
+  - id: request-review
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/request-review.sh"
+
+  - id: wait-for-ci
+    type: shell
+    timeout: 2700
+    run: bash "$HOME/.claude/speckit/gates/wait-for-ci.sh" --timeout 2400
+
+  - id: trigger-pr-ci
+    type: shell
+    timeout: 120
+    run: bash "$HOME/.claude/speckit/gates/trigger-pr-ci.sh"
+
+  - id: merge-pr
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/merge-pr.sh"
+
+  - id: summary
+    type: shell
+    run: |
+      echo "Branch: $(git rev-parse --abbrev-ref HEAD) at $(git rev-parse --short HEAD)"
+      jq -r '"PR #\(.id) in \(.repo): \(.url)"' .specify/run/pr.json
+      echo "CI green. catalog-info.yaml for {{ inputs.repo }} is now maintained."

@@ -1,0 +1,12 @@
+# gw extension configuration. Paths under PROJECT_ROOT (the GW workspace that holds every repo):
+repositories_file: ".claude/repositories.json"
+graph_file: "gw-agents/config/repository-graph.json"
+# Program home: the repository whose specs/ holds multi-repo parent specs and the program roadmap
+# (scripts read SPECKIT_GW_PROGRAM_HOME_REPO, default gw-docs):
+program_home_repo: "gw-docs"
+# Program roadmap, relative to the program home (roadmap extension format):
+program_roadmap: "specs/roadmap.md"
+# File names inside a feature directory: the program coordination file (program home only) and
+# the speckit.gw.impact result:
+coordination_file: "coordination.json"
+affected_file: "affected-repos.json"

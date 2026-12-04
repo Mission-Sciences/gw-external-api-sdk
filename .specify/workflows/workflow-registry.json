@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "workflows": {
+    "speckit": {
+      "name": "Full SDD Cycle",
+      "version": "1.0.1",
+      "description": "Runs specify \u2192 plan \u2192 tasks \u2192 implement with review gates",
+      "source": "bundled",
+      "installed_at": "2026-12-04T15:03:24.672933+00:00",
+      "updated_at": "2026-12-04T15:03:24.672936+00:00"
+    },
+    "gw-add-feature": {
+      "name": "GW Add Feature",
+      "version": "2.2.0",
+      "description": "specify, clarify, plan, tasks, analyze and implement with review gates, then the push tail: local gate, re-sync, push, PR, review request, CI wait",
+      "source": "/Users/josef.salyer/projects/gw/gw-agents/speckit/workflows/gw-add-feature.yml",
+      "installed_at": "2026-12-04T15:03:38.024045+00:00",
+      "updated_at": "2026-12-04T15:03:38.024242+00:00"
+    },
+    "gw-fix-bug": {
+      "name": "GW Fix Bug",
+      "version": "2.0.0",
+      "description": "Bug signal intake (Sentry, Jira, feedback, recording or text), core bug assess with repro-first rules, fix and test, then the push tail",
+      "source": "/Users/josef.salyer/projects/gw/gw-agents/speckit/workflows/gw-fix-bug.yml",
+      "installed_at": "2026-12-04T15:03:38.259346+00:00",
+      "updated_at": "2026-12-04T15:03:38.259500+00:00"
+    },
+    "gw-refactor": {
+      "name": "GW Refactor",
+      "version": "2.0.0",
+      "description": "Behavior-preserving refactor: specify, plan, tasks and analysis before implementation, then the push tail",
+      "source": "/Users/josef.salyer/projects/gw/gw-agents/speckit/workflows/gw-refactor.yml",
+      "installed_at": "2026-12-04T15:03:38.489481+00:00",
+      "updated_at": "2026-12-04T15:03:38.489642+00:00"
+    },
+    "gw-epic": {
+      "name": "GW Epic",
+      "version": "2.1.0",
+      "description": "Multi-repo program, run from gw-docs (the program home): specify, plan and task the parent spec in gw-docs specs/, then run gw-add-feature in each child spec worktree, in dependency order, one open PR at a time",
+      "source": "/Users/josef.salyer/projects/gw/gw-agents/speckit/workflows/gw-epic.yml",
+      "installed_at": "2026-12-04T15:03:38.722038+00:00",
+      "updated_at": "2026-12-04T15:03:38.722192+00:00"
+    },
+    "gw-sync-branch": {
+      "name": "GW Branch Synchronization",
+      "version": "1.1.0",
+      "description": "Bring the current branch up to date with its target, re-run the local gate, and push",
+      "source": "/Users/josef.salyer/projects/gw/gw-agents/speckit/workflows/gw-sync-branch.yml",
+      "installed_at": "2026-12-04T15:03:38.954098+00:00",
+      "updated_at": "2026-12-04T15:03:38.954262+00:00"
+    },
+    "gw-add-repository": {
+      "name": "GW Add Repository",
+      "version": "1.0.0",
+      "description": "Scaffold a new repository and register it in repositories.json",
+      "source": "/Users/josef.salyer/projects/gw/gw-agents/speckit/workflows/gw-add-repository.yml",
+      "installed_at": "2026-12-04T15:03:39.193210+00:00",
+      "updated_at": "2026-12-04T15:03:39.193364+00:00"
+    },
+    "gw-deprecate-repository": {
+      "name": "GW Deprecate Repository",
+      "version": "1.0.0",
+      "description": "Mark a repository as deprecated and record the deprecation note",
+      "source": "/Users/josef.salyer/projects/gw/gw-agents/speckit/workflows/gw-deprecate-repository.yml",
+      "installed_at": "2026-12-04T15:03:39.427337+00:00",
+      "updated_at": "2026-12-04T15:03:39.427486+00:00"
+    },
+    "gw-catalog-maintain": {
+      "name": "GW Catalog Maintenance",
+      "version": "1.0.0",
+      "description": "Add or update a repository's Backstage catalog-info.yaml from the reference source",
+      "source": "/Users/josef.salyer/projects/gw/gw-agents/speckit/workflows/gw-catalog-maintain.yml",
+      "installed_at": "2026-12-04T15:03:39.661668+00:00",
+      "updated_at": "2026-12-04T15:03:39.661821+00:00"
+    }
+  }
+}

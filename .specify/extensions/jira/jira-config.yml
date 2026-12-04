@@ -1,0 +1,41 @@
+# Jira extension configuration (mbachorik/spec-kit-jira v3.0.0), rendered into every GW repo as
+# .specify/extensions/jira/jira-config.yml by scripts/speckit-sync.sh --apply (gw-external-api-sdk becomes
+# the repository name). Source of truth: gw-agents/speckit/config/jira-config.yml.
+# gw-docs (the program home) renders speckit/config/jira-config.program.yml instead.
+#
+# Hierarchy (company-managed GWC project): Objective (program spec, gw-docs; level 2) > Epic (a
+# standalone or child component spec; level 1) > Story (phase; level 0) > Sub-task (task; level -1).
+# speckit.gw.jira-link parents a child spec's Epic under its program Objective after
+# specstoissues runs. Names and statuses match the GWC project exactly.
+mcp_server: "atlassian"
+
+project:
+  key: "GWC"
+
+mapping:
+  spec_artifact: "Epic"
+  phase_artifact: "Story"
+  task_artifact: "Sub-task"
+  relationships:
+    spec_phase: "Parent"
+    phase_task: "Parent"
+    spec_task: "Parent"
+
+defaults:
+  spec:
+    labels: ["speckit", "repo-gw-external-api-sdk"]
+    custom_fields: {}
+  phase:
+    labels: ["speckit", "repo-gw-external-api-sdk"]
+    custom_fields: {}
+  task:
+    labels: ["speckit", "repo-gw-external-api-sdk"]
+    custom_fields: {}
+
+# Filled by speckit.jira.discover-fields against the GWC project; commit the result here.
+field_mappings: {}
+
+status_mapping:
+  pending: "To Do"
+  in_progress: "In Progress"
+  completed: "Done"

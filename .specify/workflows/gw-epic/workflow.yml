@@ -1,0 +1,213 @@
+schema_version: "1.0"
+workflow:
+  id: "gw-epic"
+  name: "GW Epic"
+  version: "2.1.0"
+  author: "General Wisdom"
+  description: "Multi-repo program, run from gw-docs (the program home): specify, plan and task the parent spec in gw-docs specs/, then run gw-add-feature in each child spec worktree, in dependency order, one open PR at a time"
+
+requires:
+  speckit_version: ">=1.3.2"
+  integrations:
+    any:
+      - "claude"
+      - "opencode"
+
+inputs:
+  spec:
+    type: string
+    required: true
+    prompt: "Describe the epic"
+  feature_directory:
+    type: string
+    required: true
+    prompt: "Explicit program target in this gw-docs worktree (specs/NNN-name); implicit Companion minting is unsupported"
+  integration:
+    type: string
+    default: "auto"
+    prompt: "Integration to use (claude or opencode; 'auto' uses the project's initialized integration)"
+
+steps:
+  # Program specs live in the program home (gw-docs specs/); run this workflow from a gw-docs
+  # worktree with an explicit target. Companion's implicit mint cannot select a GW scope.
+  - id: program-home
+    type: shell
+    strict: true
+    env:
+      FEATURE_DIRECTORY: "{{ inputs.feature_directory }}"
+    run: |
+      home="$(bash .specify/extensions/gw/scripts/bash/program-home.sh home)"
+      origin="$(basename "$(git remote get-url origin)" .git)"
+      test "$origin" = "$home" || { echo "FAIL program-home gw-epic runs in $home (program specs live in $home/specs/); this is $origin" >&2; exit 1; }
+      [[ "$FEATURE_DIRECTORY" =~ ^specs/[0-9]{3,}-[a-z0-9][a-z0-9-]*/?$ ]] || { echo "FAIL program-home explicit program target must be specs/NNN-name" >&2; exit 1; }
+      echo "PASS program-home $home"
+
+  - id: specify
+    command: speckit.specify
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "epic: {{ inputs.spec }}. Target feature directory: {{ inputs.feature_directory }} (explicit program path; do not use implicit mint)."
+
+  - id: review-spec
+    type: gate
+    message: "Review the epic spec and its Affected repositories section (written by speckit.gw.impact) before planning."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: clarify
+    command: speckit.clarify
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}"
+
+  - id: plan
+    command: speckit.plan
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}"
+
+  - id: review-plan
+    type: gate
+    message: "Review the plan and its Cross-repo order before generating tasks."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: tasks
+    command: speckit.tasks
+    integration: "{{ inputs.integration }}"
+    input:
+      args: "{{ inputs.spec }}"
+
+  - id: coordination
+    type: shell
+    output_format: json
+    run: |
+      dir="$(.specify/scripts/bash/check-prerequisites.sh --json --paths-only | jq -r '.FEATURE_DIR')"
+      test -f "$dir/coordination.json" || { echo "FAIL coordination no $dir/coordination.json; speckit.gw.split writes it for multi-repo features" >&2; exit 1; }
+      jq -cn --arg d "$dir" '{feature_dir: $d, file: ($d + "/coordination.json")}'
+
+  - id: review-children
+    type: gate
+    message: "Review {{ steps.coordination.output.data.file }} (written by speckit.gw.split) and each child spec (in its worktree, frontmatter parent:) before the children run. Commit the program dir and the specs/roadmap.md entry here first."
+    options: [approve, reject]
+    on_reject: abort
+
+  # Children in dependency order: libraries first, Pact consumers before producers, gw-e2e after
+  # a route change (coordination.sh queue fails on a missing dependency or a cycle).
+  - id: seed-children
+    type: shell
+    env:
+      FEATURE_DIR: "{{ steps.coordination.output.data.feature_dir }}"
+    run: |
+      bash .specify/extensions/gw/scripts/bash/coordination.sh queue --feature-dir "$FEATURE_DIR" > .specify/epic-queue.json
+      test "$(jq 'length' .specify/epic-queue.json)" -gt 0
+      jq -r '.[] | "\(.order). \(.repo) <- \(.depends_on | join(","))"' .specify/epic-queue.json
+
+  # Spec Kit 1.3.2 runs a `type: workflow` call in this project's root, so it cannot target
+  # another repository. Each child is started in its own worktree with `specify workflow run`
+  # (it pauses at its first review gate), driven there to a merged PR, and confirmed here.
+  - id: children-loop
+    type: do-while
+    condition: "{{ steps.next-child.output.data.remaining > 0 }}"
+    max_iterations: 50
+    steps:
+      - id: next-child
+        type: shell
+        output_format: json
+        run: |
+          jq -c '.[0] + {remaining: (length - 1)}' .specify/epic-queue.json
+          jq -c '.[1:]' .specify/epic-queue.json > .specify/epic-queue.json.tmp && mv .specify/epic-queue.json.tmp .specify/epic-queue.json
+
+      - id: child-worktree
+        type: shell
+        strict: true
+        timeout: 1800
+        output_format: json
+        env:
+          REPO: "{{ steps.next-child.output.data.repo }}"
+          BRANCH: "{{ steps.next-child.output.data.branch }}"
+        run: bash .specify/extensions/gw/scripts/bash/child-worktree.sh "$REPO" "$BRANCH"
+
+      - id: open-pr-check
+        type: shell
+        strict: true
+        env:
+          WT: "{{ steps.child-worktree.output.data.worktree }}"
+        run: cd "$WT" && bash "$HOME/.claude/speckit/gates/open-pr-check.sh"
+
+      # The child spec (frontmatter parent:, written by speckit.gw.split) is in the worktree at
+      # .specify/specs/<branch>/spec.md. Existing child refinement must retain its frontmatter.
+      - id: child
+        type: shell
+        strict: true
+        timeout: 3600
+        output_format: json
+        env:
+          WT: "{{ steps.child-worktree.output.data.worktree }}"
+          BRANCH: "{{ steps.next-child.output.data.branch }}"
+          INTEGRATION: "{{ inputs.integration }}"
+        run: |
+          spec_file="$WT/.specify/specs/$BRANCH/spec.md"
+          test -f "$spec_file" || { echo "FAIL child no $spec_file; rerun speckit.gw.split" >&2; exit 1; }
+          spec="Refine the existing child spec .specify/specs/$BRANCH/spec.md in place (explicit feature directory .specify/specs/$BRANCH and branch $BRANCH, keep its frontmatter): $(cat "$spec_file")"
+          cd "$WT" && specify workflow run gw-add-feature --json -i "spec=$spec" -i "integration=$INTEGRATION" < /dev/null
+
+      - id: child-merged
+        type: gate
+        message: "{{ steps.next-child.output.data.repo }}: gw-add-feature run {{ steps.child.output.data.run_id }} is {{ steps.child.output.data.status }} in {{ steps.child-worktree.output.data.worktree }}. Drive it there (specify workflow resume {{ steps.child.output.data.run_id }}) until its PR is merged, then approve to start the next child. Reject stops the epic."
+        options: [approve, reject]
+        on_reject: abort
+
+  - id: cleanup-queue
+    type: shell
+    run: rm -f .specify/epic-queue.json .specify/epic-queue.json.tmp
+
+  # Publish the parent epic spec and open its PR after all children are complete.
+  - id: branch-check-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/push-branch.sh" --check-only
+
+  - id: open-pr-check-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/open-pr-check.sh"
+
+  - id: local-gate-parent
+    type: shell
+    timeout: 3600
+    run: bash "$HOME/.claude/speckit/gates/local-gate.sh"
+
+  - id: resync-check-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/resync-check.sh"
+
+  - id: review-push-parent
+    type: gate
+    message: "Local gate and re-sync passed. Approve to push the parent branch, open the PR and wait for CI."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: push-branch-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/push-branch.sh"
+
+  - id: create-pr-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/create-pr.sh"
+
+  - id: request-review-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/request-review.sh"
+
+  - id: wait-for-ci-parent
+    type: shell
+    timeout: 2700
+    run: bash "$HOME/.claude/speckit/gates/wait-for-ci.sh" --timeout 2400
+
+  - id: trigger-pr-ci-parent
+    type: shell
+    timeout: 120
+    run: bash "$HOME/.claude/speckit/gates/trigger-pr-ci.sh"
+
+  - id: merge-pr-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/merge-pr.sh"

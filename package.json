@@ -1,7 +1,7 @@
 {
   "name": "@general-wisdom/external-api-sdk",
-  "version": "0.1.0",
-  "description": "TypeScript SDK for the General Wisdom External API — wraps gw-external-api to handle credentials, pacing, polling and paging",
+  "version": "0.1.1",
+  "description": "TypeScript SDK for the General Wisdom External API \u2014 wraps gw-external-api to handle credentials, pacing, polling and paging",
   "type": "module",
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",

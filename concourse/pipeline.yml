@@ -181,7 +181,7 @@ jobs:
           cp -r gw-external-api-sdk-deps/. gw-external-api-sdk-built/
           cd gw-external-api-sdk-built
           npm run build
-  - task: publish
+  - task: publish-to-codeartifact
     config:
       platform: linux
       image_resource:
@@ -189,16 +189,39 @@ jobs:
         source: *pipeline-image-source
       inputs:
       - name: gw-external-api-sdk-built
-      - name: gw-external-api-sdk
+      params:
+        OIDC_ROLE_ARN: ((oidc-role-arn-dev))
+        AWS_REGION: us-east-1
       run:
         path: sh
         args:
         - -exc
         - |
-          bash gw-external-api-sdk/concourse/scripts/publish-npm.sh
-      params:
-        NPM_TOKEN_SSM_PATH: /gw-agents/npm-auth-token
-        AWS_DEFAULT_REGION: us-east-1
+          . /opt/gw-pipeline/assume-role.sh
+          eval $(assume_role $OIDC_ROLE_ARN)
+
+          cd gw-external-api-sdk-built
+
+          # Authenticate npm with CodeArtifact (writes ephemeral .npmrc)
+          aws codeartifact login --tool npm \
+            --repository sdk-packages \
+            --domain ghostdogbase \
+            --region $AWS_REGION
+
+          PACKAGE_VERSION=$(node -p "require('./package.json').version")
+          echo "Publishing @mission_sciences/external-sdk@$PACKAGE_VERSION to CodeArtifact..."
+
+          # Treat 409 "already published" as success (idempotent)
+          set +e
+          npm publish --provenance=false > /tmp/npm-publish-out.txt 2>&1
+          rc=$?
+          cat /tmp/npm-publish-out.txt
+          set -e
+          if [ $rc -ne 0 ] && grep -qE "E409|cannot publish over the previously published versions" /tmp/npm-publish-out.txt; then
+            echo "Version $PACKAGE_VERSION already published — treating as success"
+            rc=0
+          fi
+          exit $rc
   on_success:
     task: notify-success
     config:

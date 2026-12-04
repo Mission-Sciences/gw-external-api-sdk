@@ -1,7 +1,7 @@
 {
   "name": "@general-wisdom/external-api-sdk",
   "version": "0.1.0",
-  "description": "TypeScript SDK for the General Wisdom External API \u2014 wraps gw-external-api to handle credentials, pacing, polling and paging",
+  "description": "TypeScript SDK for the General Wisdom External API — wraps gw-external-api to handle credentials, pacing, polling and paging",
   "type": "module",
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
@@ -47,6 +47,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
     "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^8.74.0",
     "@vitest/coverage-v8": "^2.0.0",

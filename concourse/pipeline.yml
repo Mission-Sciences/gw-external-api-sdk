@@ -189,15 +189,16 @@ jobs:
         source: *pipeline-image-source
       inputs:
       - name: gw-external-api-sdk-built
+      - name: gw-external-api-sdk
       run:
         path: sh
         args:
         - -exc
         - |
-          cd gw-external-api-sdk-built
-          npm publish --provenance --access public
+          bash gw-external-api-sdk/concourse/scripts/publish-npm.sh
       params:
-        NODE_AUTH_TOKEN: ((npm-token))
+        NPM_TOKEN_SSM_PATH: /gw-agents/npm-auth-token
+        AWS_DEFAULT_REGION: us-east-1
   on_success:
     task: notify-success
     config:

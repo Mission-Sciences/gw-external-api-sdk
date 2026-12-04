@@ -26,14 +26,14 @@ resources:
   source:
     uri: git@bitbucket.org:ghostdogbase/gw-external-api-sdk.git
     branch: main
-    private_key: ((github-private-key))
+    private_key: ((bitbucket-ssh-deploy-key))
 - name: gw-external-api-sdk-pr
   type: pull-request
   check_every: 1m
   source:
     workspace: ghostdogbase
     repo_slug: gw-external-api-sdk
-    private_key: ((github-private-key))
+    private_key: ((bitbucket-ssh-deploy-key))
     access_token: ((bitbucket-access-token))
 - name: gw-external-api-sdk-pipeline
   type: git
@@ -41,7 +41,7 @@ resources:
   source:
     uri: git@bitbucket.org:ghostdogbase/gw-external-api-sdk.git
     branch: main
-    private_key: ((github-private-key))
+    private_key: ((bitbucket-ssh-deploy-key))
     paths:
     - concourse/pipeline.yml
 

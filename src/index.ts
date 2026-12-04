@@ -1,12 +1,12 @@
 /**
- * @general-wisdom/external-api-sdk
+ * @mission_sciences/external-sdk
  *
  * TypeScript SDK for the General Wisdom External API.
  * Wraps gw-external-api to handle credentials, pacing, polling and paging.
  *
  * @example
  * ```typescript
- * import { GeneralWisdom } from '@general-wisdom/external-api-sdk';
+ * import { GeneralWisdom } from '@mission_sciences/external-sdk';
  *
  * const gw = new GeneralWisdom({
  *   clientId: process.env.GW_CLIENT_ID!,

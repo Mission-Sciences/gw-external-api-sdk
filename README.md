@@ -6,13 +6,13 @@ pacing, polling and paging, and presents the platform vocabulary to external int
 ## Installation
 
 ```bash
-npm install @general-wisdom/external-api-sdk
+npm install @mission_sciences/external-sdk
 ```
 
 ## Quick Start
 
 ```typescript
-import { GeneralWisdom } from '@general-wisdom/external-api-sdk';
+import { GeneralWisdom } from '@mission_sciences/external-sdk';
 
 const gw = new GeneralWisdom({
   clientId: process.env.GW_CLIENT_ID,

@@ -1,0 +1,178 @@
+# General Wisdom External SDK — Agent Setup Prompt
+
+> Copy and paste the block below into your agent to install, configure, and use the `@mission_sciences/external-sdk`.
+
+---
+
+```
+Set up the @mission_sciences/external-sdk in this project.
+
+## Install
+
+npm install @mission_sciences/external-sdk
+
+## Environment variables required
+
+GW_CLIENT_ID     — your service-account client ID
+GW_CLIENT_SECRET — your service-account client secret
+
+Both are issued from the General Wisdom platform. They must never appear in
+browser bundles, client-side code, or logs. The SDK enforces server-side-only
+use and will throw at construction time if it detects a browser environment.
+Use a backend proxy to surface data to a frontend.
+
+## Instantiate (TypeScript / Node)
+
+import { GeneralWisdom } from '@mission_sciences/external-sdk';
+
+const gw = new GeneralWisdom({
+  clientId: process.env.GW_CLIENT_ID!,
+  clientSecret: process.env.GW_CLIENT_SECRET!,
+  // environment: 'prod' (default) | 'dev'
+  // retries: 3 (default) — automatic back-off on 429s
+  // budget: { perQuery: 500 } — optional per-query token ceiling
+});
+
+## Core workflow: identify → directions → query → results
+
+// 1. Resolve free text into platform entities
+const { entities, subject } = await gw.subjects.identify('Elon Musk, CEO of Tesla');
+// entities — all resolved entities, ranked by confidence
+// subject  — highest-confidence entity (convenience)
+
+// 2. Fetch available dataset directions for the resolved entity
+const steps = await gw.directions.forSubject(entities[0]);
+// steps[].attribute  — predicate name (e.g. HAS_EMAIL, HAS_EMPLOYER)
+// steps[].options    — dataset bindings that can satisfy this predicate
+
+// 3. Find a ready option and check cost before submitting
+const option = steps.flatMap(s => s.options).find(o => o.ready);
+if (!option) throw new Error('No datasets available for this entity');
+
+const { estimatedTokens } = await option.estimate();
+console.log(`Estimated cost: ${estimatedTokens} tokens`);
+
+// 4. Submit the query (async — returns immediately with a query ID)
+const query = await option.submit();
+// or with a client-side budget guard:
+// const query = await option.submit({ budget: { perQuery: 200 } });
+
+// 5. Poll until terminal (default timeout: 120 s)
+const result = await query.wait();
+if ('timedOut' in result) throw new Error('Query timed out');
+
+// result.status       — 'completed' | 'failed' | 'expired' | 'partial'
+// result.cost.final   — tokens actually consumed
+// result.recordCount  — total records returned
+
+// 6. Consume results as normalized profiles
+for await (const profile of result.profiles()) {
+  console.log(profile.plain()); // flat key→value object
+  // profile.valuesOf('email') — multi-source attribute values
+  // profile.gwId              — platform entity ID
+  // profile.entityType        — e.g. 'person', 'organization'
+}
+
+// Or as raw records if you need the unprocessed API shape:
+for await (const record of result.rawRecords()) {
+  console.log(record);
+}
+
+## Build a subject manually (no network call)
+
+const subject = gw.subjects.build('person', {
+  attributes: { gwId: 'gw:person:abc123', name: 'Jane Smith' },
+});
+// Can be passed directly to gw.directions.forSubject()
+
+## Browse directions without a resolved entity
+
+const steps = await gw.directions.forEntityType('organization');
+// Returns standard predicates for the entity type;
+// options will be empty until a canonicalId is known.
+
+## Submit a query directly (skip directions)
+
+const query = await gw.queries.submit({
+  datasetId: 'ds-companies-house',
+  operationId: 'search_by_name',
+  parameters: { name: 'Acme Ltd', jurisdiction: 'GB' },
+  maxRecords: 50,
+});
+const result = await query.wait({ timeout: 60_000 });
+
+## Resume a known query by ID
+
+const query = await gw.queries.lookup('qry_abc123');
+const result = await query.wait();
+
+## Account management
+
+const { available, reserved, total } = await gw.balance();
+const { tokens } = await gw.usage({
+  from: new Date('2026-01-01'),
+  to:   new Date('2026-12-31'),
+});
+
+## Estimate cost without submitting
+
+const { estimatedTokens } = await gw.price({
+  datasetId: 'ds-companies-house',
+  operationId: 'search_by_name',
+  parameters: { name: 'Acme Ltd' },
+});
+
+## Error handling
+
+import {
+  AuthError,           // 401/403 — bad credentials or missing scope
+  ValidationError,     // 400     — invalid request; .fields has per-field detail
+  AccessError,         // 403     — dataset requires a grant or ToS acceptance
+  InsufficientBalanceError, // 402 — not enough tokens
+  SpendingLimitError,  // client-side — budget ceiling exceeded before submission
+  ThrottledError,      // 429     — still throttled after all retries
+  NotFoundError,       // 404     — entity or query not found
+  ApiError,            // 5xx / unexpected
+} from '@mission_sciences/external-sdk';
+
+try {
+  const query = await option.submit({ budget: { perQuery: 100 } });
+  const result = await query.wait();
+} catch (err) {
+  if (err instanceof SpendingLimitError) {
+    // Client refused before the network call — no tokens consumed
+  } else if (err instanceof InsufficientBalanceError) {
+    // API rejected — top up the account
+  } else if (err instanceof AuthError) {
+    // Check GW_CLIENT_ID / GW_CLIENT_SECRET
+  } else if (err instanceof ValidationError) {
+    console.error(err.fields); // [{ field, code, message }]
+  } else if (err instanceof AccessError) {
+    console.error(err.requirement); // what grant is needed
+  }
+}
+
+## Configuration reference
+
+GeneralWisdomOptions {
+  clientId:     string            // required
+  clientSecret: string            // required
+  environment?: 'prod' | 'dev'   // default 'prod'
+  address?:     string            // override base URL (testing / local)
+  retries?:     number            // default 3; automatic back-off on 429
+  budget?: {
+    perQuery?: number             // token ceiling applied to every option.submit()
+  }
+}
+
+## Notes
+
+- Token renewal and rate-limit back-off are automatic — no manual auth calls needed.
+- gw.queries.submit() uses an idempotency key (UUID) by default; pass
+  options.idempotencyKey to control it for safe retries.
+- query.wait() polls at the interval the API suggests (pollAfterSeconds).
+  Pass { timeout: ms } to override the 120 s default.
+- result.profiles() and result.rawRecords() are one-shot async iterables —
+  consume each at most once.
+- The SDK targets Node 20+. It is ESM-first with a CJS build also included.
+```

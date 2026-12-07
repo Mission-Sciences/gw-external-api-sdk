@@ -49,7 +49,7 @@
   "bugs": {
     "url": "https://github.com/Mission-Sciences/gw-external-api-sdk/issues"
   },
-  "homepage": "https://developer.platform.generalwisdom.com",
+  "homepage": "https://developer.platform.generalwisdom.com/docs/getting-started/typescript-sdk",
   "private": false,
   "engines": {
     "node": ">=20.0.0"

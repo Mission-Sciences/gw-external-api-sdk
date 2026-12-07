@@ -152,7 +152,7 @@ jobs:
     version: every
   - put: gw-external-api-sdk-pr
     params:
-      path: gw-external-api-sdk-pr
+      repository: gw-external-api-sdk-pr
       action: change-build-status
       context: pr-check
       state: INPROGRESS
@@ -170,21 +170,21 @@ jobs:
   on_success:
     put: gw-external-api-sdk-pr
     params:
-      path: gw-external-api-sdk-pr
+      repository: gw-external-api-sdk-pr
       action: change-build-status
       context: pr-check
       state: SUCCESSFUL
   on_failure:
     put: gw-external-api-sdk-pr
     params:
-      path: gw-external-api-sdk-pr
+      repository: gw-external-api-sdk-pr
       action: change-build-status
       context: pr-check
       state: FAILED
   on_error:
     put: gw-external-api-sdk-pr
     params:
-      path: gw-external-api-sdk-pr
+      repository: gw-external-api-sdk-pr
       action: change-build-status
       context: pr-check
       state: FAILED

@@ -52,7 +52,7 @@
   "homepage": "https://developer.platform.generalwisdom.com/docs/getting-started/typescript-sdk",
   "private": false,
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=24.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -40,8 +40,16 @@
     "sdk",
     "typescript"
   ],
-  "author": "General Wisdom",
+  "author": "Mission Sciences",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mission-Sciences/gw-external-api-sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Mission-Sciences/gw-external-api-sdk/issues"
+  },
+  "homepage": "https://developer.platform.generalwisdom.com",
   "private": false,
   "engines": {
     "node": ">=20.0.0"

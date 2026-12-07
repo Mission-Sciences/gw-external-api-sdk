@@ -118,5 +118,14 @@ jobs:
       - name: Verify on npm
         if: steps.publish.outputs.status == 'success'
         run: |
-          sleep 10
-          npm view @mission_sciences/external-sdk@${{ needs.build-and-test.outputs.package-version }} version
+          echo "Waiting for npm CDN propagation..."
+          for i in $(seq 1 12); do
+            sleep 15
+            if npm view @mission_sciences/external-sdk@${{ needs.build-and-test.outputs.package-version }} version 2>/dev/null; then
+              echo "✅ @mission_sciences/external-sdk@${{ needs.build-and-test.outputs.package-version }} verified on npm"
+              exit 0
+            fi
+            echo "attempt $i/12 — not yet propagated, retrying..."
+          done
+          echo "❌ Version not visible on npm after 3 minutes"
+          exit 1

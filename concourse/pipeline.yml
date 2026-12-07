@@ -22,9 +22,10 @@ pipeline-image: &pipeline-image
 resources:
 - name: gw-external-api-sdk
   type: git
+  icon: bitbucket
   check_every: 10m
   source:
-    uri: git@bitbucket.org:ghostdogbase/gw-external-api-sdk.git
+    uri: git@ssh.bitbucket.org:ghostdogbase/gw-external-api-sdk.git
     branch: main
     private_key: ((bitbucket-ssh-deploy-key))
 - name: gw-external-api-sdk-pr
@@ -44,7 +45,7 @@ resources:
   type: git
   check_every: 10m
   source:
-    uri: git@bitbucket.org:ghostdogbase/gw-external-api-sdk.git
+    uri: git@ssh.bitbucket.org:ghostdogbase/gw-external-api-sdk.git
     branch: main
     private_key: ((bitbucket-ssh-deploy-key))
     paths:
@@ -113,6 +114,35 @@ test-task: &test-task
       cd gw-external-api-sdk-deps
       npm test
 
+build-task: &build-task
+  platform: linux
+  image_resource:
+    type: registry-image
+    source: *pipeline-image-source
+  inputs:
+  - name: gw-external-api-sdk-deps
+  outputs:
+  - name: gw-external-api-sdk-built
+  run:
+    path: sh
+    args:
+    - -exc
+    - |
+      cp -r gw-external-api-sdk-deps/. gw-external-api-sdk-built/
+      cd gw-external-api-sdk-built
+      npm run build
+
+groups:
+- name: main
+  jobs:
+  - build-and-publish
+- name: pr
+  jobs:
+  - pr-check
+- name: operations
+  jobs:
+  - set-pipeline
+
 jobs:
 - name: pr-check
   serial: true
@@ -174,23 +204,7 @@ jobs:
     - task: test
       config: *test-task
   - task: build
-    config:
-      platform: linux
-      image_resource:
-        type: registry-image
-        source: *pipeline-image-source
-      inputs:
-      - name: gw-external-api-sdk-deps
-      outputs:
-      - name: gw-external-api-sdk-built
-      run:
-        path: sh
-        args:
-        - -exc
-        - |
-          cp -r gw-external-api-sdk-deps/. gw-external-api-sdk-built/
-          cd gw-external-api-sdk-built
-          npm run build
+    config: *build-task
   - task: publish-to-codeartifact
     config:
       platform: linux
@@ -208,7 +222,9 @@ jobs:
         - -exc
         - |
           . /opt/gw-pipeline/assume-role.sh
+          set +x
           eval $(assume_role $OIDC_ROLE_ARN)
+          set -x
 
           cd gw-external-api-sdk-built
 

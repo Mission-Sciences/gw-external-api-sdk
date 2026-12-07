@@ -1,0 +1,123 @@
+name: Publish to npm
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig*.json'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # required for npm trusted publishing (OIDC)
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  build-and-test:
+    name: Build and Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      package-version: ${{ steps.package-info.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: Extract package version
+        id: package-info
+        run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-artifacts
+          path: |
+            dist/
+            package.json
+            package-lock.json
+            README.md
+          retention-days: 7
+
+  publish-npm:
+    name: Publish to npm (Trusted Publishing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: build-and-test
+    steps:
+      - uses: actions/checkout@v4
+
+      # No registry-url — trusted publishing uses OIDC, not a token
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # npm 11.5.1+ is required for trusted publisher OIDC support.
+      # Pinned to npm@11: npm@12 requires Node 22+.
+      - name: Upgrade npm for trusted publishing
+        run: |
+          npm install -g npm@11
+          NPM_VERSION=$(npm --version)
+          if [ "$(printf '%s\n' "11.5.1" "$NPM_VERSION" | sort -V | head -n1)" != "11.5.1" ]; then
+            echo "npm $NPM_VERSION is too old for trusted publishing (need 11.5.1+)"
+            exit 1
+          fi
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: build-artifacts
+
+      - run: npm ci
+
+      # Remove any .npmrc that could interfere with OIDC auth
+      - run: rm -f .npmrc ~/.npmrc
+
+      - name: Publish to npm with provenance
+        id: publish
+        env:
+          NODE_AUTH_TOKEN: ''
+          NPM_CONFIG_USERCONFIG: ''
+        run: |
+          unset NODE_AUTH_TOKEN
+          unset NPM_CONFIG_USERCONFIG
+          VERSION="${{ needs.build-and-test.outputs.package-version }}"
+          echo "Publishing @mission_sciences/external-sdk@$VERSION..."
+          if npm publish --provenance --access public 2>&1 | tee /tmp/publish-out.txt; then
+            echo "status=success" >> $GITHUB_OUTPUT
+          else
+            if grep -qE "cannot publish over the previously published versions|Cannot publish over existing version" /tmp/publish-out.txt; then
+              echo "Version $VERSION already published — treating as success"
+              echo "status=version-exists" >> $GITHUB_OUTPUT
+            else
+              cat /tmp/publish-out.txt
+              exit 1
+            fi
+          fi
+
+      - name: Verify on npm
+        if: steps.publish.outputs.status == 'success'
+        run: |
+          sleep 10
+          npm view @mission_sciences/external-sdk@${{ needs.build-and-test.outputs.package-version }} version

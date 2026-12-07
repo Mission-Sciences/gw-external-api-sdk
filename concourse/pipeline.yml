@@ -29,12 +29,17 @@ resources:
     private_key: ((bitbucket-ssh-deploy-key))
 - name: gw-external-api-sdk-pr
   type: pull-request
-  check_every: 1m
+  icon: source-pull
+  check_every: 10m
   source:
-    workspace: ghostdogbase
-    repo_slug: gw-external-api-sdk
-    private_key: ((bitbucket-ssh-deploy-key))
-    access_token: ((bitbucket-access-token))
+    bitbucket_type: cloud
+    project: ghostdogbase
+    repository: gw-external-api-sdk
+    username: ((bitbucket-username))
+    password: ((bitbucket-app-password))
+    git:
+      uri: git@ssh.bitbucket.org:ghostdogbase/gw-external-api-sdk.git
+      private_key: ((bitbucket-ssh-deploy-key))
 - name: gw-external-api-sdk-pipeline
   type: git
   check_every: 10m
@@ -114,10 +119,12 @@ jobs:
   plan:
   - get: gw-external-api-sdk-pr
     trigger: true
+    version: every
   - put: gw-external-api-sdk-pr
     params:
-      repository: gw-external-api-sdk-pr
+      path: gw-external-api-sdk-pr
       action: change-build-status
+      context: pr-check
       state: INPROGRESS
   - task: install-deps
     input_mapping:
@@ -133,20 +140,23 @@ jobs:
   on_success:
     put: gw-external-api-sdk-pr
     params:
-      repository: gw-external-api-sdk-pr
+      path: gw-external-api-sdk-pr
       action: change-build-status
+      context: pr-check
       state: SUCCESSFUL
   on_failure:
     put: gw-external-api-sdk-pr
     params:
-      repository: gw-external-api-sdk-pr
+      path: gw-external-api-sdk-pr
       action: change-build-status
+      context: pr-check
       state: FAILED
   on_error:
     put: gw-external-api-sdk-pr
     params:
-      repository: gw-external-api-sdk-pr
+      path: gw-external-api-sdk-pr
       action: change-build-status
+      context: pr-check
       state: FAILED
 
 - name: build-and-publish

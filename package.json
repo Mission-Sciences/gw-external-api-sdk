@@ -1,6 +1,6 @@
 {
   "name": "@mission_sciences/external-sdk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "TypeScript SDK for the General Wisdom External API \u2014 wraps gw-external-api to handle credentials, pacing, polling and paging",
   "type": "module",
   "main": "./dist/cjs/index.js",
@@ -15,7 +15,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "npm run build:esm && npm run build:cjs && npm run build:types",
@@ -40,7 +41,7 @@
     "typescript"
   ],
   "author": "General Wisdom",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": false,
   "engines": {
     "node": ">=20.0.0"

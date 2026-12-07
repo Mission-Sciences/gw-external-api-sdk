@@ -13,7 +13,7 @@
  *   clientSecret: process.env.GW_CLIENT_SECRET!,
  * });
  *
- * const { entities } = await gw.subjects.identify('Sean Lane, CEO of Blacklight');
+ * const { entities } = await gw.subjects.identify('Elon Musk, CEO of Tesla, Inc.');
  * const directions = await gw.directions.forSubject(entities[0]!);
  * const ready = directions.flatMap(d => d.options).find(o => o.ready);
  * if (ready) {

@@ -20,7 +20,7 @@ const gw = new GeneralWisdom({
 });
 
 // Go from a name to a confirmed subject in a short script
-const { entities } = await gw.subjects.identify('Sean Lane, CEO of Blacklight');
+const { entities } = await gw.subjects.identify('Elon Musk, CEO of Tesla, Inc.');
 const directions = await gw.directions.forSubject(entities[0]);
 const readyOption = directions.flatMap(d => d.options).find(o => o.ready);
 const query = await readyOption.submit();

@@ -104,16 +104,15 @@ jobs:
           unset NPM_CONFIG_USERCONFIG
           VERSION="${{ needs.build-and-test.outputs.package-version }}"
           echo "Publishing @mission_sciences/external-sdk@$VERSION..."
-          if npm publish --provenance --access public 2>&1 | tee /tmp/publish-out.txt; then
+          npm publish --provenance --access public 2>&1 | tee /tmp/publish-out.txt
+          rc=${PIPESTATUS[0]}
+          if [ $rc -eq 0 ]; then
             echo "status=success" >> $GITHUB_OUTPUT
+          elif grep -qE "cannot publish over the previously published versions|Cannot publish over existing version" /tmp/publish-out.txt; then
+            echo "Version $VERSION already published — treating as success"
+            echo "status=version-exists" >> $GITHUB_OUTPUT
           else
-            if grep -qE "cannot publish over the previously published versions|Cannot publish over existing version" /tmp/publish-out.txt; then
-              echo "Version $VERSION already published — treating as success"
-              echo "status=version-exists" >> $GITHUB_OUTPUT
-            else
-              cat /tmp/publish-out.txt
-              exit 1
-            fi
+            exit $rc
           fi
 
       - name: Verify on npm

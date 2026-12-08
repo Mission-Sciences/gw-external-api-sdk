@@ -28,6 +28,24 @@ resources:
     uri: git@ssh.bitbucket.org:ghostdogbase/gw-external-api-sdk.git
     branch: main
     private_key: ((bitbucket-ssh-deploy-key))
+- name: gw-external-api-sdk-github
+  type: git
+  icon: github
+  # Push-only mirror — never polled, only pushed to by sync-to-github.
+  # Requires: /gw-pipeline/github-sdk-deploy-key in SSM (SecureString).
+  # One-time setup:
+  #   1. ssh-keygen -t ed25519 -C "concourse-ci" -f /tmp/github_sdk_key
+  #   2. Add /tmp/github_sdk_key.pub as a Deploy Key (write access) on
+  #      github.com/Mission-Sciences/gw-external-api-sdk → Settings → Deploy keys
+  #   3. aws --profile ghostdog-dev ssm put-parameter \
+  #        --name "/gw-pipeline/github-sdk-deploy-key" \
+  #        --value "$(cat /tmp/github_sdk_key)" \
+  #        --type SecureString --region us-east-1
+  check_every: never
+  source:
+    uri: git@github.com:Mission-Sciences/gw-external-api-sdk.git
+    branch: main
+    private_key: ((github-sdk-deploy-key))
 - name: gw-external-api-sdk-pr
   type: pull-request
   icon: source-pull
@@ -137,6 +155,7 @@ groups:
   jobs:
   - build-and-publish
   - publish-pact-consumer
+  - sync-to-github
 - name: pr
   jobs:
   - pr-check
@@ -297,6 +316,64 @@ jobs:
             -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
             -H "Content-Type: application/json" \
             -d "{\"channel\":\"$SLACK_CHANNEL\",\"text\":\":x: *gw-external-api-sdk* publish failed (<${ATC_EXTERNAL_URL}/teams/main/pipelines/gw-external-api-sdk/jobs/build-and-publish|build>)\"}" || true
+
+- name: sync-to-github
+  serial: true
+  plan:
+  - get: gw-external-api-sdk
+    trigger: true
+    passed: [build-and-publish]
+  - put: gw-external-api-sdk-github
+    params:
+      repository: gw-external-api-sdk
+  on_success:
+    task: notify-success
+    config:
+      platform: linux
+      image_resource:
+        type: registry-image
+        source:
+          repository: gw-curl
+          tag: 8.7.1
+          aws_access_key_id: ((ecr-access-key-id))
+          aws_secret_access_key: ((ecr-secret-access-key))
+          aws_region: us-east-1
+      params:
+        SLACK_BOT_TOKEN: ((slack-bot-token))
+        SLACK_CHANNEL: "#gw-deployments-internal"
+      run:
+        path: /bin/sh
+        args:
+        - -c
+        - |
+          curl -s -X POST https://slack.com/api/chat.postMessage \
+            -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"channel\":\"$SLACK_CHANNEL\",\"text\":\":github: *gw-external-api-sdk* synced to GitHub mirror — npm publish triggered (<${ATC_EXTERNAL_URL}/teams/main/pipelines/gw-external-api-sdk/jobs/sync-to-github|build>)\"}" || true
+  on_failure:
+    task: notify-failure
+    config:
+      platform: linux
+      image_resource:
+        type: registry-image
+        source:
+          repository: gw-curl
+          tag: 8.7.1
+          aws_access_key_id: ((ecr-access-key-id))
+          aws_secret_access_key: ((ecr-secret-access-key))
+          aws_region: us-east-1
+      params:
+        SLACK_BOT_TOKEN: ((slack-bot-token))
+        SLACK_CHANNEL: "#gw-deployments-internal"
+      run:
+        path: /bin/sh
+        args:
+        - -c
+        - |
+          curl -s -X POST https://slack.com/api/chat.postMessage \
+            -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"channel\":\"$SLACK_CHANNEL\",\"text\":\":x: *gw-external-api-sdk* GitHub sync failed — npm not published (<${ATC_EXTERNAL_URL}/teams/main/pipelines/gw-external-api-sdk/jobs/sync-to-github|build>)\"}" || true
 
 - name: set-pipeline
   plan:

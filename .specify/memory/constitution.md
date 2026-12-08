@@ -100,8 +100,47 @@ rules.
 
 ## Repo-specific rules
 
-None beyond the principles and category rules.
+### Post-release validation gate
+
+After every version tag is pushed and the GitHub Actions publish workflow completes (confirming
+`@mission_sciences/external-sdk@<version>` is live on npmjs.org), the evaluation harness MUST be
+run against the published version. This is a required step — not optional — because the harness
+measures whether the published documentation is sufficient for an AI agent to implement a full
+integration unassisted, which is the primary delivery promise of this SDK.
+
+**How to run:**
+
+```bash
+cd /path/to/gw-external-api-sdk
+
+# Obtain credentials — the e2e service account from SSM (ghostdog-dev AWS profile)
+export GW_CLIENT_ID=$(aws --profile ghostdog-dev ssm get-parameter \
+  --name "/gw/dev/external-api/service-accounts" --region us-east-1 \
+  --query "Parameter.Value" --output text | \
+  node -e "process.stdin.resume();let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(Object.keys(JSON.parse(d))[0]))")
+export GW_CLIENT_SECRET=$(aws --profile ghostdog-dev ssm get-parameter \
+  --name "/gw/dev/external-api/service-accounts/e2e-test/client-secret" \
+  --with-decryption --region us-east-1 --query "Parameter.Value" --output text)
+
+npm run eval
+```
+
+**Completion criteria:**
+
+1. `eval-output/eval-output.html` exists and contains all 7 `<section id="op-*">` elements plus
+   `<section id="critique">`.
+2. `eval-output/eval-report.md` contains exactly 6 findings rows (one per dimension), each with a
+   severity rating and a concrete recommended change.
+3. No credential values appear in either output file (the harness asserts this automatically).
+4. The report (or a link to it) is recorded as a comment on the release PR or the release tag
+   description so the evaluation is permanently associated with the version it assessed.
+5. Any finding rated 1 or 2 (very poor / poor) with severity `high` MUST be filed as a Jira bug
+   before the next release cycle begins. It does not block the release that triggered it, but it
+   MUST NOT be deferred past the next release.
+
+**Consecutive runs:** The harness compares ratings against the previous run and writes a delta
+table. A regression (any dimension score dropping by 2 or more) MUST be treated as a P1 defect.
 
 ### Version
 
-**Version**: 1.0.1 | **Ratified**: 2026-11-10 | **Last Amended**: 2026-11-20
+**Version**: 1.0.2 | **Ratified**: 2026-11-10 | **Last Amended**: 2026-12-08

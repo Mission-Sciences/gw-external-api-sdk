@@ -129,3 +129,36 @@ const { entities } = await gw.subjects.identify('Acme Corp', { createEntities: t
 ### Agent setup prompt
 
 See [AGENT_SETUP.md](./AGENT_SETUP.md) for a copyable prompt to paste into your AI agent to install and configure the SDK.
+
+---
+
+## Evaluation harness
+
+The `eval/` directory contains an automated agent evaluation harness that measures whether the published SDK documentation is sufficient for an AI agent to implement a full integration unassisted.
+
+```bash
+# Obtain the e2e service account credentials (ghostdog-dev AWS profile required)
+export GW_CLIENT_ID=$(aws --profile ghostdog-dev ssm get-parameter \
+  --name "/gw/dev/external-api/service-accounts" --region us-east-1 \
+  --query "Parameter.Value" --output text | \
+  node -e "const d=JSON.parse(require('fs').readFileSync('/dev/stdin','utf8')); console.log(Object.keys(d)[0])")
+export GW_CLIENT_SECRET=$(aws --profile ghostdog-dev ssm get-parameter \
+  --name "/gw/dev/external-api/service-accounts/e2e-test/client-secret" \
+  --with-decryption --region us-east-1 --query "Parameter.Value" --output text)
+
+# Run the evaluation (output → eval-output/)
+npm run eval
+
+# Preview the agent task prompt without running
+npm run eval -- --dry-run
+
+# Custom output directory and timeout
+npm run eval -- --output /tmp/my-eval --timeout 900
+```
+
+The harness launches `opencode` (ergo-1.0 global) in a clean temp directory, instructs the agent to implement the SDK using only `AGENT_SETUP.md` and `docs/getting-started/typescript-sdk.mdx`, and collects the results into:
+
+- `eval-output/eval-output.html` — 7 SDK-call sections + a 6-dimension critique
+- `eval-output/eval-report.md` — structured findings table; consecutive runs add a delta comparison
+
+See [`eval/README.md`](./eval/README.md) for full usage and troubleshooting.

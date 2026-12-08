@@ -2,6 +2,8 @@
 
 > Copy and paste the block below into your agent to install, configure, and use the `@mission_sciences/external-sdk`.
 
+> **This document is validated automatically.** The `eval/` harness in this repository runs an AI agent against exactly this file (plus `docs/getting-started/typescript-sdk.mdx`) and produces a structured critique. Run `npm run eval` from the repository root to generate a fresh evaluation report.
+
 ---
 
 ```

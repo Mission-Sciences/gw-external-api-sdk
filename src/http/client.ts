@@ -49,6 +49,7 @@ export class HttpClient {
   private readonly retries: number;
   private readonly requestTimeout: number;
   private readonly fetchFn: typeof globalThis.fetch;
+  private readonly envLabel: string;
 
   private tokenCache: TokenCacheEntry | null = null;
   private tokenRenewalPromise: Promise<string> | null = null;
@@ -61,6 +62,7 @@ export class HttpClient {
     retries = 3,
     requestTimeout?: number,
     fetchImpl?: typeof globalThis.fetch,
+    envLabel?: string,
   ) {
     this.baseUrl = baseUrl;
     this.clientId = clientId;
@@ -68,6 +70,7 @@ export class HttpClient {
     this.retries = retries;
     this.requestTimeout = requestTimeout ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.fetchFn = fetchImpl ?? globalThis.fetch;
+    this.envLabel = envLabel ?? baseUrl;
   }
 
   private async resolveTokenEndpoint(): Promise<string> {
@@ -130,8 +133,11 @@ export class HttpClient {
     if (!res.ok) {
       const raw = await res.text().catch(() => '');
       const safeBody = this.scrubCredentials(raw);
+      const envName = this.envLabel;
       throw new AuthError(
-        `Token exchange failed (${res.status})${safeBody ? ': ' + safeBody : ''}`,
+        `Token exchange failed (${res.status}) [env: ${envName}]${safeBody ? ': ' + safeBody : ''}. ` +
+          `Check that your GW_CLIENT_ID and GW_CLIENT_SECRET were issued for the '${envName}' environment. ` +
+          `If you obtained credentials for a different environment, set environment: 'prod' or the matching address: option.`,
         'TOKEN_EXCHANGE_FAILED',
         res.status,
       );

@@ -97,6 +97,7 @@ export class GeneralWisdom {
     }
 
     const baseUrl = options.address ?? BASE_URLS[options.environment ?? 'prod'];
+    const envLabel = options.address ?? (options.environment ?? 'prod');
     this.http = new HttpClient(
       baseUrl,
       options.clientId,
@@ -104,6 +105,7 @@ export class GeneralWisdom {
       options.retries ?? 3,
       options.requestTimeout,
       options.fetchImpl,
+      envLabel,
     );
     this.defaultBudget = options.budget;
 

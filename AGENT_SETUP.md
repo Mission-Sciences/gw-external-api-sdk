@@ -171,6 +171,10 @@ GeneralWisdomOptions {
   clientId:        string            // required
   clientSecret:    string            // required
   environment?:    'prod' | 'dev'   // default 'prod'
+                               // IMPORTANT: credentials are environment-scoped.
+                               // A credential issued for 'dev' will return invalid_client on 'prod'.
+                               // If authentication fails, verify this matches the environment your
+                               // credentials were issued for.
   address?:        string            // override base URL (testing / local)
   retries?:        number            // default 3; automatic back-off on 429
   requestTimeout?: number            // per-request timeout in ms (default 30 000)

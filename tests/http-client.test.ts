@@ -321,6 +321,60 @@ describe('HttpClient 401 token refresh', () => {
   });
 });
 
+describe('HttpClient auth error environment hint', () => {
+  it('includes the env label in the AuthError message on token exchange failure', async () => {
+    const mockFetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('.well-known')) return Promise.resolve(oidcResponse(TOKEN_ENDPOINT));
+      if (url.includes('/oauth2/token')) {
+        return Promise.resolve({
+          ok: false,
+          status: 400,
+          text: () => Promise.resolve('invalid_client'),
+          headers: { get: () => null },
+        } as unknown as Response);
+      }
+      return Promise.resolve(jsonResponse({ ok: true }));
+    });
+
+    const client = new HttpClient(BASE_URL, 'cid', 'csecret', 0, 30_000, mockFetch, 'dev');
+    const err = await client.request('GET', '/v1/health').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AuthError);
+    const msg = (err as AuthError).message;
+    expect(msg).toContain('[env: dev]');
+    expect(msg).toContain("'dev' environment");
+  });
+
+  it('includes the custom address label when address: is used instead of environment:', async () => {
+    const customAddress = 'https://my-local-proxy.example.com';
+    const mockFetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('.well-known')) return Promise.resolve(oidcResponse(TOKEN_ENDPOINT));
+      if (url.includes('/oauth2/token')) {
+        return Promise.resolve({
+          ok: false,
+          status: 400,
+          text: () => Promise.resolve('invalid_client'),
+          headers: { get: () => null },
+        } as unknown as Response);
+      }
+      return Promise.resolve(jsonResponse({ ok: true }));
+    });
+
+    const client = new HttpClient(
+      customAddress,
+      'cid',
+      'csecret',
+      0,
+      30_000,
+      mockFetch,
+      customAddress,
+    );
+    const err = await client.request('GET', '/v1/health').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AuthError);
+    const msg = (err as AuthError).message;
+    expect(msg).toContain(`[env: ${customAddress}]`);
+  });
+});
+
 beforeEach(() => {
   vi.unstubAllGlobals();
 });

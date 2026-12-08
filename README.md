@@ -17,6 +17,7 @@ import { GeneralWisdom } from '@mission_sciences/external-sdk';
 const gw = new GeneralWisdom({
   clientId: process.env.GW_CLIENT_ID,
   clientSecret: process.env.GW_CLIENT_SECRET,
+  environment: 'dev',   // match the environment your credentials were issued for
   // Optional: override per-request timeout (default 30 s)
   requestTimeout: 30_000,
 });

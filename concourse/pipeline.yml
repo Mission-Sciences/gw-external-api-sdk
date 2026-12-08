@@ -32,20 +32,13 @@ resources:
   type: git
   icon: github
   # Push-only mirror — never polled, only pushed to by sync-to-github.
-  # Requires: /gw-pipeline/github-sdk-deploy-key in SSM (SecureString).
-  # One-time setup:
-  #   1. ssh-keygen -t ed25519 -C "concourse-ci" -f /tmp/github_sdk_key
-  #   2. Add /tmp/github_sdk_key.pub as a Deploy Key (write access) on
-  #      github.com/Mission-Sciences/gw-external-api-sdk → Settings → Deploy keys
-  #   3. aws --profile ghostdog-dev ssm put-parameter \
-  #        --name "/gw-pipeline/github-sdk-deploy-key" \
-  #        --value "$(cat /tmp/github_sdk_key)" \
-  #        --type SecureString --region us-east-1
+  # Requires: /gw-pipeline/github-sdk-pat in SSM (SecureString).
+  # Fine-grained PAT with Repository > Contents: Read and write on
+  # Mission-Sciences/gw-external-api-sdk only.
   check_every: never
   source:
-    uri: git@github.com:Mission-Sciences/gw-external-api-sdk.git
+    uri: https://oauth2:((github-sdk-pat))@github.com/Mission-Sciences/gw-external-api-sdk.git
     branch: main
-    private_key: ((github-sdk-deploy-key))
 - name: gw-external-api-sdk-pr
   type: pull-request
   icon: source-pull

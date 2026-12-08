@@ -57,9 +57,13 @@ const query = await option.submit();
 // or with a client-side budget guard:
 // const query = await option.submit({ budget: { perQuery: 200 } });
 
-// 5. Poll until terminal (default timeout: 120 s)
+// 5. Poll until terminal (default timeout: 30 min)
 const result = await query.wait();
-if ('timedOut' in result) throw new Error('Query timed out');
+if ('timedOut' in result) {
+  // result.lastStatus    — last observed status before timeout
+  // result.reservedTokens — tokens still reserved; call /v1/queries/{id} to track
+  throw new Error(`Query timed out (last status: ${result.lastStatus})`);
+}
 
 // result.status       — 'completed' | 'failed' | 'expired' | 'partial'
 // result.cost.final   — tokens actually consumed
@@ -88,8 +92,10 @@ const subject = gw.subjects.build('person', {
 ## Browse directions without a resolved entity
 
 const steps = await gw.directions.forEntityType('organization');
-// Returns standard predicates for the entity type;
-// options will be empty until a canonicalId is known.
+// Calls GET /v1/directions?entityType=organization — returns live platform direction
+// templates with real dataset bindings. Falls back to a static predicate list when
+// the endpoint is unreachable. Options will only have ready:true once a canonicalId
+// is substituted via forSubject().
 
 ## Submit a query directly (skip directions)
 
@@ -99,7 +105,7 @@ const query = await gw.queries.submit({
   parameters: { name: 'Acme Ltd', jurisdiction: 'GB' },
   maxRecords: 50,
 });
-const result = await query.wait({ timeout: 60_000 });
+const result = await query.wait({ timeout: 300_000 }); // override default (30 min)
 
 ## Resume a known query by ID
 
@@ -109,7 +115,7 @@ const result = await query.wait();
 ## Account management
 
 const { available, reserved, total } = await gw.balance();
-const { tokens } = await gw.usage({
+const { tokens, queryCount, requestCount } = await gw.usage({
   from: new Date('2026-01-01'),
   to:   new Date('2026-12-31'),
 });
@@ -129,9 +135,11 @@ import {
   ValidationError,     // 400     — invalid request; .fields has per-field detail
   AccessError,         // 403     — dataset requires a grant or ToS acceptance
   InsufficientBalanceError, // 402 — not enough tokens
-  SpendingLimitError,  // client-side — budget ceiling exceeded before submission
+  SpendingLimitError,  // client-side — budget ceiling exceeded; .queryId set if reserved
   ThrottledError,      // 429     — still throttled after all retries
   NotFoundError,       // 404     — entity or query not found
+  NetworkError,        // fetch timeout or connection failure; .code is 'REQUEST_TIMEOUT' or 'NETWORK_ERROR'
+  ResultsTooLargeError,// 409     — inline results too large; use POST /v1/queries/{id}/export instead
   ApiError,            // 5xx / unexpected
 } from '@mission_sciences/external-sdk';
 
@@ -140,7 +148,10 @@ try {
   const result = await query.wait();
 } catch (err) {
   if (err instanceof SpendingLimitError) {
-    // Client refused before the network call — no tokens consumed
+    // Budget ceiling exceeded. The estimate ran before the submission call,
+    // so if err.queryId is undefined, no tokens were reserved. If err.queryId
+    // is set, the submission went through and the reserved tokens are tracked
+    // under that query ID — poll GET /v1/queries/{id} to confirm.
   } else if (err instanceof InsufficientBalanceError) {
     // API rejected — top up the account
   } else if (err instanceof AuthError) {
@@ -155,13 +166,15 @@ try {
 ## Configuration reference
 
 GeneralWisdomOptions {
-  clientId:     string            // required
-  clientSecret: string            // required
-  environment?: 'prod' | 'dev'   // default 'prod'
-  address?:     string            // override base URL (testing / local)
-  retries?:     number            // default 3; automatic back-off on 429
+  clientId:        string            // required
+  clientSecret:    string            // required
+  environment?:    'prod' | 'dev'   // default 'prod'
+  address?:        string            // override base URL (testing / local)
+  retries?:        number            // default 3; automatic back-off on 429
+  requestTimeout?: number            // per-request timeout in ms (default 30 000)
+  fetchImpl?:      typeof fetch      // custom fetch for logging, proxying, or cancellation
   budget?: {
-    perQuery?: number             // token ceiling applied to every option.submit()
+    perQuery?: number                // token ceiling applied to every option.submit()
   }
 }
 
@@ -171,8 +184,14 @@ GeneralWisdomOptions {
 - gw.queries.submit() uses an idempotency key (UUID) by default; pass
   options.idempotencyKey to control it for safe retries.
 - query.wait() polls at the interval the API suggests (pollAfterSeconds).
-  Pass { timeout: ms } to override the 120 s default.
-- result.profiles() and result.rawRecords() are one-shot async iterables —
-  consume each at most once.
+  The default timeout is 30 min; pass { timeout: ms } to override.
+- When wait() times out it returns { timedOut: true, lastStatus, reservedTokens }
+  so you can record the state and resume with gw.queries.lookup(id).
+- result.profiles() and result.rawRecords() follow pagination automatically —
+  consume each iterable at most once.
+- subjects.identify() defaults to createEntities: false — entity creation is opt-in
+  via { createEntities: true }.
+- If result.files() is used, it always yields nothing; the External API does not
+  expose a files endpoint. Use POST /v1/queries/{id}/export for download URLs.
 - The SDK targets Node 20+. It is ESM-first with a CJS build also included.
 ```

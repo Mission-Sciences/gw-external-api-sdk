@@ -136,6 +136,7 @@ groups:
 - name: main
   jobs:
   - build-and-publish
+  - publish-pact-consumer
 - name: pr
   jobs:
   - pr-check
@@ -303,3 +304,68 @@ jobs:
     trigger: true
   - set_pipeline: self
     file: gw-external-api-sdk-pipeline/concourse/pipeline.yml
+
+- name: publish-pact-consumer
+  serial: true
+  plan:
+  - get: gw-external-api-sdk
+    trigger: true
+    passed: [build-and-publish]
+  - task: publish-pacts
+    config:
+      platform: linux
+      image_resource:
+        <<: *pipeline-image
+      inputs:
+      - name: gw-external-api-sdk
+      params:
+        OIDC_ROLE_ARN: ((oidc-role-arn-dev))
+        AWS_REGION: us-east-1
+        AWS_DEFAULT_REGION: us-east-1
+      run:
+        path: sh
+        args:
+        - -exc
+        - |
+          . /opt/gw-pipeline/assume-role.sh
+          set +x
+          eval $(assume_role $OIDC_ROLE_ARN)
+          PACT_BROKER_TOKEN=$(. /opt/gw-pipeline/fetch-pact-broker-token.sh)
+          export PACT_BROKER_TOKEN
+          set -x
+
+          PACT_BROKER_BASE_URL=$(aws ssm get-parameter \
+            --name "/gw-pipeline/pact-broker-url" \
+            --query 'Parameter.Value' --output text --region "$AWS_REGION")
+
+          GIT_SHA=$(cd gw-external-api-sdk && git rev-parse HEAD)
+          BRANCH=main
+
+          pact-broker publish gw-external-api-sdk/pact/pacts \
+            --consumer-app-version "$GIT_SHA" \
+            --branch "$BRANCH" \
+            --broker-base-url "$PACT_BROKER_BASE_URL"
+  on_failure:
+    task: notify-job-failed
+    config:
+      platform: linux
+      image_resource:
+        type: registry-image
+        source:
+          repository: gw-curl
+          tag: 8.7.1
+          aws_access_key_id: ((ecr-access-key-id))
+          aws_secret_access_key: ((ecr-secret-access-key))
+          aws_region: us-east-1
+      params:
+        SLACK_BOT_TOKEN: ((slack-bot-token))
+        SLACK_CHANNEL: "#gw-deployments-internal"
+      run:
+        path: /bin/sh
+        args:
+        - -c
+        - |
+          curl -s -X POST https://slack.com/api/chat.postMessage \
+            -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"channel\":\"$SLACK_CHANNEL\",\"text\":\":x: *gw-external-api-sdk* pact consumer publish failed (<${ATC_EXTERNAL_URL}/teams/main/pipelines/gw-external-api-sdk/jobs/publish-pact-consumer|build>)\"}" || true

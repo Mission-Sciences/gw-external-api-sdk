@@ -2,9 +2,9 @@ schema_version: "1.0"
 workflow:
   id: "gw-epic"
   name: "GW Epic"
-  version: "2.1.0"
+  version: "2.2.0"
   author: "General Wisdom"
-  description: "Multi-repo program, run from gw-docs (the program home): specify, plan and task the parent spec in gw-docs specs/, then run gw-add-feature in each child spec worktree, in dependency order, one open PR at a time"
+  description: "Multi-repo program, run from gw-docs (the program home): specify, plan and task the parent spec in gw-docs specs/, publish and merge the parent specs, then run gw-add-feature in each child spec worktree, in dependency order, one open PR at a time, and close with a second change in gw-docs for evidence and roadmap status"
 
 requires:
   speckit_version: ">=1.3.2"
@@ -88,9 +88,60 @@ steps:
 
   - id: review-children
     type: gate
-    message: "Review {{ steps.coordination.output.data.file }} (written by speckit.gw.split) and each child spec (in its worktree, frontmatter parent:) before the children run. Commit the program dir and the specs/roadmap.md entry here first."
+    message: "Review {{ steps.coordination.output.data.file }} (written by speckit.gw.split) and each child spec (in its worktree, frontmatter parent:) before the children run. Commit the program dir and the specs/roadmap.md entry here first. On approval the parent specs are published and merged before any child runs."
     options: [approve, reject]
     on_reject: abort
+
+  # Publish the parent specs before any child runs: reviewers and child implementers read them on
+  # the program home's default branch, and the program home holds no open PR while the children run.
+  - id: branch-check-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/push-branch.sh" --check-only
+
+  - id: open-pr-check-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/open-pr-check.sh"
+
+  - id: local-gate-parent
+    type: shell
+    timeout: 3600
+    run: bash "$HOME/.claude/speckit/gates/local-gate.sh"
+
+  - id: resync-check-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/resync-check.sh"
+
+  - id: review-push-parent
+    type: gate
+    message: "Local gate and re-sync passed. Approve to push the parent branch, open the PR and wait for CI."
+    options: [approve, reject]
+    on_reject: abort
+
+  - id: push-branch-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/push-branch.sh"
+
+  - id: create-pr-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/create-pr.sh"
+
+  - id: request-review-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/request-review.sh"
+
+  - id: wait-for-ci-parent
+    type: shell
+    timeout: 2700
+    run: bash "$HOME/.claude/speckit/gates/wait-for-ci.sh" --timeout 2400
+
+  - id: trigger-pr-ci-parent
+    type: shell
+    timeout: 120
+    run: bash "$HOME/.claude/speckit/gates/trigger-pr-ci.sh"
+
+  - id: merge-pr-parent
+    type: shell
+    run: bash "$HOME/.claude/speckit/gates/merge-pr.sh"
 
   # Children in dependency order: libraries first, Pact consumers before producers, gw-e2e after
   # a route change (coordination.sh queue fails on a missing dependency or a cycle).
@@ -162,52 +213,10 @@ steps:
     type: shell
     run: rm -f .specify/epic-queue.json .specify/epic-queue.json.tmp
 
-  # Publish the parent epic spec and open its PR after all children are complete.
-  - id: branch-check-parent
-    type: shell
-    run: bash "$HOME/.claude/speckit/gates/push-branch.sh" --check-only
-
-  - id: open-pr-check-parent
-    type: shell
-    run: bash "$HOME/.claude/speckit/gates/open-pr-check.sh"
-
-  - id: local-gate-parent
-    type: shell
-    timeout: 3600
-    run: bash "$HOME/.claude/speckit/gates/local-gate.sh"
-
-  - id: resync-check-parent
-    type: shell
-    run: bash "$HOME/.claude/speckit/gates/resync-check.sh"
-
-  - id: review-push-parent
+  # The parent branch merged before the children ran, so what the program produced since then is a
+  # second change in the program home. The workflow cannot observe it; the gate records it.
+  - id: program-close
     type: gate
-    message: "Local gate and re-sync passed. Approve to push the parent branch, open the PR and wait for CI."
+    message: "All children are merged. Land the closing change in the program home from a fresh worktree off its default branch: the acceptance evidence under the program directory and the delivered status in specs/roadmap.md (speckit.gw.roadmap-sync). Approve when that change is merged."
     options: [approve, reject]
     on_reject: abort
-
-  - id: push-branch-parent
-    type: shell
-    run: bash "$HOME/.claude/speckit/gates/push-branch.sh"
-
-  - id: create-pr-parent
-    type: shell
-    run: bash "$HOME/.claude/speckit/gates/create-pr.sh"
-
-  - id: request-review-parent
-    type: shell
-    run: bash "$HOME/.claude/speckit/gates/request-review.sh"
-
-  - id: wait-for-ci-parent
-    type: shell
-    timeout: 2700
-    run: bash "$HOME/.claude/speckit/gates/wait-for-ci.sh" --timeout 2400
-
-  - id: trigger-pr-ci-parent
-    type: shell
-    timeout: 120
-    run: bash "$HOME/.claude/speckit/gates/trigger-pr-ci.sh"
-
-  - id: merge-pr-parent
-    type: shell
-    run: bash "$HOME/.claude/speckit/gates/merge-pr.sh"

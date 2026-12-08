@@ -1,13 +1,15 @@
 ---
+name: speckit-gw-impact
 description: Fill in the spec's Affected repositories section from the GW repository graph and record whether the feature spans several repos
+compatibility: Requires spec-kit project structure with .specify/ directory
+metadata:
+  author: General Wisdom
+  source: gw:commands/speckit.gw.impact.md
 ---
 
-
-<!-- Extension: gw -->
-<!-- Config: .specify/extensions/gw/ -->
 # GW Impact: affected repositories
 
-Decide which GW repositories the current feature changes, in which order the work must land, and why. Fill in the spec's **Affected repositories** section and save the result next to the spec so `/speckit.gw.split` can act on it. Runs automatically after `/speckit.specify`.
+Decide which GW repositories the current feature changes, in which order the work must land, and why. Fill in the spec's **Affected repositories** section and save the result next to the spec so `/speckit-gw-split` can act on it. Runs automatically after `/speckit-specify`.
 
 **Program home.** Multi-repo features are programs. Their parent spec, its `coordination.json` and the program roadmap (`specs/roadmap.md`) live in the program home, `$PROJECT_ROOT/gw-docs/specs/` (`.specify/extensions/gw/scripts/bash/program-home.sh home` prints the home repository). Every repository's standalone and child component specs use `.specify/specs/`, including gw-docs. A child spec's frontmatter names its program with `parent:`. Use explicit feature directories: Companion 0.28.0 still mints root `specs/` by default; relocation does not enforce the component creation default.
 
@@ -44,7 +46,7 @@ Optional: extra repository names (comma separated), or `route-change` when a pro
 
    It exits 1 on an unknown or deprecated repository (use the `replacedBy` it names) or a dependency cycle; fix the input and rerun. The output is `{multi_repo, primary_repo, detected, repos: [{order, repo, category, role, depends_on, reasons}]}`.
 5. Replace the table under `## Affected repositories` in `FEATURE_SPEC` with one row per entry of `repos`, in `order`: Order, Repository, Role, Depends on (comma separated or `-`), Reason (the `reasons`, joined with `; `, plus one short sentence on what changes in that repository). Set the `**Multi-repo**:` line to `yes` or `no` from `multi_repo`. If the spec has no such section, add it at the end.
-6. Keep `$FEATURE_DIR/affected-repos.json`; it is the multi-repo flag `/speckit.gw.split` reads after tasks are generated. Its `program` field is `true` when this repository is the program home (the home is then not a child unless `--repos` names it).
+6. Keep `$FEATURE_DIR/affected-repos.json`; it is the multi-repo flag `/speckit-gw-split` reads after tasks are generated. Its `program` field is `true` when this repository is the program home (the home is then not a child unless `--repos` names it).
 7. **Move a multi-repo draft to the program home.** When `multi_repo` is `true` and `program` is `false`, the spec was drafted in a component repository. Run `.specify/extensions/gw/scripts/bash/program-home.sh relocate --feature-dir "$FEATURE_DIR"`: it creates the gw-docs worktree `$PROJECT_ROOT/worktrees/gw-docs/<NNN-name>` (NNN = the next free number in gw-docs `specs/`) and moves the feature directory there. Then rerun this command from that worktree so `affected-repos.json` is recomputed with `program: true`, and **stop**: clarify, plan and tasks continue in the gw-docs worktree (or start `gw-epic` there). Tell the user the draft branch in this repository can be deleted. In a running workflow, reject its next gate.
 
 ## Completion

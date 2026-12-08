@@ -4,7 +4,7 @@
 <!-- Rendered by gw-agents scripts/speckit-sync.sh from templates/repo/AGENTS.md.tpl. Edit the template, not this block; text outside the block belongs to this repository. -->
 ## Spec Kit in gw-external-api-sdk
 
-`gw-external-api-sdk` is a `uncategorized` repository. Changes here are specified, planned, tasked and implemented with [Spec Kit](https://github.com/github/spec-kit), installed from the gw-agents manifest `config/speckit-extensions.json`; `gw-agents/scripts/speckit-sync.sh --status gw-external-api-sdk` reports drift. Read `.specify/memory/constitution.md` before acting: its rules apply to every change.
+`gw-external-api-sdk` is a `library` repository. Changes here are specified, planned, tasked and implemented with [Spec Kit](https://github.com/github/spec-kit), installed from the gw-agents manifest `config/speckit-extensions.json`; `gw-agents/scripts/speckit-sync.sh --status gw-external-api-sdk` reports drift. Read `.specify/memory/constitution.md` before acting: its rules apply to every change.
 
 When a defect is found — in any file, pre-existing or new — record it with `speckit.gw.bug-intake` and resolve it through the `speckit.bug.*` lifecycle before continuing. Never suppress or skip to work around it.
 
@@ -24,7 +24,7 @@ specify workflow run <workflow> -i spec="<description>"   # gw-fix-bug: -i signa
 | `gw-add-feature` | A new feature or behavior change in this repository | `spec` (required), `integration` (default `auto`) |
 | `gw-fix-bug` | A bug, starting from its signal (see Bug intake); reproduction comes before the fix | `signal` (required), `integration` (default `auto`) |
 | `gw-refactor` | A behavior-preserving restructuring; the description states the behavior that must not change | `spec` (required), `integration` (default `auto`) |
-| `gw-epic` | A change that spans several repositories; run it from a gw-docs worktree (the program home): parent spec in gw-docs specs/<NNN-name>/, then one child spec and one PR per repository in dependency order | `spec` (required), `feature_directory` (required), `integration` (default `auto`) |
+| `gw-epic` | A change that spans several repositories; run it from a gw-docs worktree (the program home): parent spec in gw-docs specs/<NNN-name>/, published and merged before the children run, then one child spec and one PR per repository in dependency order, then a closing gw-docs change for evidence and roadmap status | `spec` (required), `feature_directory` (required), `integration` (default `auto`) |
 | `gw-sync-branch` | The working branch is behind its target: merge or rebase, re-run the local gate, push | `sync_mode` (default `merge`), `target_branch` (default `origin/main`) |
 | `gw-add-repository` | Add a new repository to the registry | `repo` (required), `category` (default `core`), `description` (required) |
 | `gw-deprecate-repository` | Deprecate an existing repository | `repo` (required), `note`, `replacedBy` |
@@ -51,7 +51,7 @@ The intake writes `.specify/bugs/<slug>/signal.md` with PII redacted at capture,
 | Extension | Version | Commands |
 |-----------|---------|----------|
 | `companion` | 0.30.0 | `speckit.companion.before-step`, `speckit.companion.after-specify`, `speckit.companion.after-plan`, `speckit.companion.after-tasks`, `speckit.companion.after-implement`, `speckit.companion.before-converge`, `speckit.companion.after-converge`, `speckit.companion.before-bug`, `speckit.companion.after-bug`, `speckit.companion.status`, `speckit.companion.resume`, `speckit.companion.amend`, `speckit.companion.specify`, `speckit.companion.plan`, `speckit.companion.tasks`, `speckit.companion.implement`, `speckit.companion.classify`, `speckit.companion.mark-complete`, `speckit.companion.auto`, `speckit.companion.doctor`, `speckit.companion.on-prompt`, `speckit.companion.on-stop` |
-| `gw` | 2.1.0 | `speckit.gw.impact`, `speckit.gw.split`, `speckit.gw.roadmap-sync`, `speckit.gw.jira-link`, `speckit.gw.bug-intake`, `speckit.gw.worktree-start`, `speckit.gw.publish`, `speckit.gw.cleanup` |
+| `gw` | 2.1.2 | `speckit.gw.impact`, `speckit.gw.split`, `speckit.gw.roadmap-sync`, `speckit.gw.jira-link`, `speckit.gw.bug-intake`, `speckit.gw.worktree-start`, `speckit.gw.publish`, `speckit.gw.cleanup` |
 | `roadmap` | 0.1.1 | `speckit.roadmap.write`, `speckit.roadmap.brief`, `speckit.roadmap.debrief`, `speckit.roadmap.sync` |
 | `assess` | 1.0.2 | `speckit.assess.intake`, `speckit.assess.research`, `speckit.assess.define`, `speckit.assess.shape`, `speckit.assess.decide` |
 | `bug` | 1.0.2 | `speckit.bug.assess`, `speckit.bug.fix`, `speckit.bug.test` |
@@ -151,7 +151,11 @@ The A0 publisher (GW 2.0.0) returns a proposal only; it does not stage, commit, 
 
 From `.specify/memory/constitution.md`. Every command must exit 0 before each commit and before each push; run exactly these, never a narrower substitute:
 
-`.specify/memory/constitution.md` has no `## Validation gate` block yet. Add the exact commands CI runs; until then `local-gate.sh` fails.
+```bash
+npm run lint
+npm run typecheck
+npm test
+```
 
 ### Push gates
 

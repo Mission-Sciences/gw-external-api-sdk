@@ -1,10 +1,12 @@
 ---
+name: speckit-gw-publish
 description: 'A0 proposal-only publication boundary: return DRAFT without staging, committing, pushing or creating/merging a PR; the full A0→push→PR→CI→merge workflow is implemented in gw-agents workflows'
+compatibility: Requires spec-kit project structure with .specify/ directory
+metadata:
+  author: General Wisdom
+  source: gw:commands/speckit.gw.publish.md
 ---
 
-
-<!-- Extension: gw -->
-<!-- Config: .specify/extensions/gw/ -->
 # GW Publish: proposal-only boundary (A0)
 
 **Version**: 2.0.0 (A0 breaking change - proposal-only mode)
@@ -44,11 +46,11 @@ Optional: `<kind> <step> [--disposition draft|proposal]`. When empty, derive bot
 
 | Calling command | kind step |
 |-----------------|-----------|
-| `/speckit.constitution` | `gov constitution` |
-| `/speckit.specify`, `/speckit.clarify`, `/speckit.plan`, `/speckit.checklist`, `/speckit.tasks`, `/speckit.implement`, `/speckit.converge` | `feat specify`, `feat clarify`, `feat plan`, `feat checklist`, `feat tasks`, `feat implement`, `feat converge` |
-| `/speckit.bug.assess`, `/speckit.bug.test` | `assess intake`, `assess research`, `assess define`, `assess shape`, `assess decide` |
-| `/speckit.assess.intake`, `/speckit.assess.research`, `/speckit.assess.define`, `/speckit.assess.shape`, `/speckit.assess.decide` | `assess intake`, `assess research`, `assess define`, `assess shape`, `assess decide` |
-| `/speckit.roadmap.write`, `/speckit.roadmap.debrief`, `/speckit.roadmap.sync` | `roadmap write`, `roadmap debrief`, `roadmap sync` |
+| `/speckit-constitution` | `gov constitution` |
+| `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-checklist`, `/speckit-tasks`, `/speckit-implement`, `/speckit-converge` | `feat specify`, `feat clarify`, `feat plan`, `feat checklist`, `feat tasks`, `feat implement`, `feat converge` |
+| `/speckit-bug-assess`, `/speckit-bug-test` | `assess intake`, `assess research`, `assess define`, `assess shape`, `assess decide` |
+| `/speckit-assess-intake`, `/speckit-assess-research`, `/speckit-assess-define`, `/speckit-assess-shape`, `/speckit-assess-decide` | `assess intake`, `assess research`, `assess define`, `assess shape`, `assess decide` |
+| `/speckit-roadmap-write`, `/speckit-roadmap-debrief`, `/speckit-roadmap-sync` | `roadmap write`, `roadmap debrief`, `roadmap sync` |
 
 ## Disposition
 

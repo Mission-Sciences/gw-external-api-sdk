@@ -1,11 +1,12 @@
 ---
+name: speckit-gw-cleanup
 description: 'Post-merge cleanup: sync the default branch, remove the worktree and delete the local branch once the PR has merged'
-version: 1.0.0
+compatibility: Requires spec-kit project structure with .specify/ directory
+metadata:
+  author: General Wisdom
+  source: gw:commands/speckit.gw.cleanup.md
 ---
 
-
-<!-- Extension: gw -->
-<!-- Config: .specify/extensions/gw/ -->
 # speckit.gw.cleanup
 
 Runs automatically after `converge` (priority 40, after `publish` at 30). Also invocable directly.

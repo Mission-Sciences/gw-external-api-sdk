@@ -1,13 +1,15 @@
 ---
+name: speckit-gw-split
 description: For a multi-repo (program) feature in gw-docs, write its coordination.json and create one child spec per repository in that repository's worktree
+compatibility: Requires spec-kit project structure with .specify/ directory
+metadata:
+  author: General Wisdom
+  source: gw:commands/speckit.gw.split.md
 ---
 
-
-<!-- Extension: gw -->
-<!-- Config: .specify/extensions/gw/ -->
 # GW Split: program coordination
 
-Turn a program feature into one child per repository, in dependency order, so `gw-epic` can run `gw-add-feature` in each repository one PR at a time. Runs automatically after `/speckit.tasks`. For a single-repository feature it does nothing.
+Turn a program feature into one child per repository, in dependency order, so `gw-epic` can run `gw-add-feature` in each repository one PR at a time. Runs automatically after `/speckit-tasks`. For a single-repository feature it does nothing.
 
 The parent spec and `coordination.json` live in the program home, `gw-docs/specs/<NNN-name>/`. Child specs live in their component repositories, at `.specify/specs/<branch>/spec.md` in the worktree `$PROJECT_ROOT/worktrees/<repo>/<branch>`, including a gw-docs component child, with this frontmatter:
 
@@ -30,7 +32,7 @@ Optional: the program Objective's Jira key (for example `GW-1234`) when it alrea
 ## Steps
 
 1. Resolve the feature: run `.specify/scripts/bash/check-prerequisites.sh --json --paths-only` from the repository root and read `FEATURE_DIR`.
-2. Read `$FEATURE_DIR/affected-repos.json` (written by `/speckit.gw.impact`). If it is missing, run `/speckit.gw.impact` first. If `multi_repo` is not `true`, report "single repository, nothing to split" and stop. If `program` is not `true`, the parent spec is not in the program home: run `/speckit.gw.impact` (it moves the draft to gw-docs) and stop. These checks replace a hook condition: Spec Kit 1.3.2 agents skip hooks that carry a `condition`, so this hook has none and gates itself here.
+2. Read `$FEATURE_DIR/affected-repos.json` (written by `/speckit-gw-impact`). If it is missing, run `/speckit-gw-impact` first. If `multi_repo` is not `true`, report "single repository, nothing to split" and stop. If `program` is not `true`, the parent spec is not in the program home: run `/speckit-gw-impact` (it moves the draft to gw-docs) and stop. These checks replace a hook condition: Spec Kit 1.3.2 agents skip hooks that carry a `condition`, so this hook has none and gates itself here.
 3. Write the coordination file:
 
    ```bash
@@ -46,7 +48,7 @@ Optional: the program Objective's Jira key (for example `GW-1234`) when it alrea
    - What it depends on (`depends_on`) and what must already be merged or published, for example "`@gw/ui` 3.2.0 published" or "consumer pact for `GET /v1/x` on the broker".
    - Its sync obligations: Go JSON tags camelCase matching the TypeScript field names, Pact consumer contracts in the consumer's `pact/consumers/` before the producer implements, and `gw-e2e` `api/**` and `tests/integration/flows/**` updates after a route change.
    - A link back to the parent spec (`gw-docs/specs/<NNN-name>/spec.md`).
-7. Make sure `gw-docs/specs/roadmap.md` has the program entry `### <NNN> — <title>  [status: specced]` with `- **Spec dir:** specs/<NNN-name>/` and `- **Repos:** <children, comma separated>` (roadmap extension format; use `/speckit.roadmap.write` when the entry is missing).
+7. Make sure `gw-docs/specs/roadmap.md` has the program entry `### <NNN> — <title>  [status: specced]` with `- **Spec dir:** specs/<NNN-name>/` and `- **Repos:** <children, comma separated>` (roadmap extension format; use `/speckit-roadmap-write` when the entry is missing).
 8. Jira: the program spec becomes an **Objective** (gw-docs' jira config) when `speckit.jira.specstoissues` runs next; each child spec becomes an **Epic** in its own repository's run, and `speckit.gw.jira-link` there parents it under the Objective and adds the Blocks links. Never create Jira issues here or outside the jira extension; the multi-repo-issue-guard hook blocks out-of-band multi-repo issues.
 
 ## Completion

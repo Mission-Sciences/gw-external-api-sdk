@@ -1,13 +1,15 @@
 ---
+name: speckit-gw-jira-link
 description: Parent a program child spec's Jira Epic under the program Objective and add Blocks links between sibling Epics from coordination.json
+compatibility: Requires spec-kit project structure with .specify/ directory
+metadata:
+  author: General Wisdom
+  source: gw:commands/speckit.gw.jira-link.md
 ---
 
-
-<!-- Extension: gw -->
-<!-- Config: .specify/extensions/gw/ -->
 # GW Jira Link: program hierarchy
 
-Connect a child spec's Jira issues to its program. Registered after `/speckit.tasks` with intended priority after `speckit.jira.specstoissues`; metadata is not proof of runtime order. Child and sibling mappings live in `<repo>/.specify/specs/<NNN-name>/`, including gw-docs component children; only the program parent mapping uses `gw-docs/specs/`. The jira extension (v3.0.0) records what it created in `<feature dir>/jira-mapping.json`; the spec issue's key is `.epic.key` whatever its issue type. Hierarchy: the program spec in gw-docs is an **Objective**, each child spec is an **Epic** under it (relationship `Parent`), phases are Stories and tasks are Sub-tasks. All of it lives in the company-managed `GWC` Jira project, where Objective is hierarchy level 2, above Epic.
+Connect a child spec's Jira issues to its program. Registered after `/speckit-tasks` with intended priority after `speckit.jira.specstoissues`; metadata is not proof of runtime order. Child and sibling mappings live in `<repo>/.specify/specs/<NNN-name>/`, including gw-docs component children; only the program parent mapping uses `gw-docs/specs/`. The jira extension (v3.0.0) records what it created in `<feature dir>/jira-mapping.json`; the spec issue's key is `.epic.key` whatever its issue type. Hierarchy: the program spec in gw-docs is an **Objective**, each child spec is an **Epic** under it (relationship `Parent`), phases are Stories and tasks are Sub-tasks. All of it lives in the company-managed `GWC` Jira project, where Objective is hierarchy level 2, above Epic.
 
 ## User Input
 

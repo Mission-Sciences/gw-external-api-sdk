@@ -28,7 +28,7 @@ Every change goes through a spec, a plan and tasks before code, using [Spec Kit]
 | `gw-add-feature` | A new feature or behavior change in this repository | `spec` (required), `integration` (default `auto`) |
 | `gw-fix-bug` | A bug, starting from its signal (see Bug intake); reproduction comes before the fix | `signal` (required), `integration` (default `auto`) |
 | `gw-refactor` | A behavior-preserving restructuring; the description states the behavior that must not change | `spec` (required), `integration` (default `auto`) |
-| `gw-epic` | A change that spans several repositories; run it from a gw-docs worktree (the program home): parent spec in gw-docs specs/<NNN-name>/, then one child spec and one PR per repository in dependency order | `spec` (required), `feature_directory` (required), `integration` (default `auto`) |
+| `gw-epic` | A change that spans several repositories; run it from a gw-docs worktree (the program home): parent spec in gw-docs specs/<NNN-name>/, published and merged before the children run, then one child spec and one PR per repository in dependency order, then a closing gw-docs change for evidence and roadmap status | `spec` (required), `feature_directory` (required), `integration` (default `auto`) |
 | `gw-sync-branch` | The working branch is behind its target: merge or rebase, re-run the local gate, push | `sync_mode` (default `merge`), `target_branch` (default `origin/main`) |
 | `gw-add-repository` | Add a new repository to the registry | `repo` (required), `category` (default `core`), `description` (required) |
 | `gw-deprecate-repository` | Deprecate an existing repository | `repo` (required), `note`, `replacedBy` |
@@ -42,7 +42,11 @@ Spec Kit commands that write files start their own worktree (`speckit.gw.worktre
 
 Every command must exit 0 before each commit and each push:
 
-`.specify/memory/constitution.md` has no `## Validation gate` block yet. Add the exact commands CI runs; until then `local-gate.sh` fails.
+```bash
+npm run lint
+npm run typecheck
+npm test
+```
 
 ### Pull requests
 

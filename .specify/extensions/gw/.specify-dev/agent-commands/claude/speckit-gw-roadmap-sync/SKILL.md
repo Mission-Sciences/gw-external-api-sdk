@@ -1,13 +1,15 @@
 ---
+name: speckit-gw-roadmap-sync
 description: Roll program child-spec status up into gw-docs specs/roadmap.md and report drift between the program roadmap and the child specs
+compatibility: Requires spec-kit project structure with .specify/ directory
+metadata:
+  author: General Wisdom
+  source: gw:commands/speckit.gw.roadmap-sync.md
 ---
 
-
-<!-- Extension: gw -->
-<!-- Config: .specify/extensions/gw/ -->
 # GW Roadmap Sync: program roll-up
 
-Keep the program roadmap (`gw-docs/specs/roadmap.md`, roadmap extension format) in step with child specs under every component repository's `.specify/specs/`, including gw-docs component children. Registered after `/speckit.implement` with intended priority after `/speckit.roadmap.debrief`; metadata does not establish runtime dispatch ordering. The same script runs standalone, for example in gw-docs CI: `roadmap-sync.sh --check` exits 1 on drift. Nested worktrees are scanned; ambiguous copies block roll-up.
+Keep the program roadmap (`gw-docs/specs/roadmap.md`, roadmap extension format) in step with child specs under every component repository's `.specify/specs/`, including gw-docs component children. Registered after `/speckit-implement` with intended priority after `/speckit-roadmap-debrief`; metadata does not establish runtime dispatch ordering. The same script runs standalone, for example in gw-docs CI: `roadmap-sync.sh --check` exits 1 on drift. Nested worktrees are scanned; ambiguous copies block roll-up.
 
 ## User Input
 
@@ -26,7 +28,7 @@ Optional: `--worktrees` is always passed here; add `--check` to report without w
 3. Read the `DRIFT` lines and act on each:
    - `missing-child entry=NNN repo=R`: the program expects repository R and no child spec names the entry. Create it with `speckit.gw.split` in the program home, or remove R from the entry's `Repos` and the coordination file when the scope changed.
    - `status entry=NNN roadmap=S children=T`: the entry's status lags its children (for example every child implemented and the entry still in-progress). Run `--write` in a gw-docs worktree.
-   - `unknown-entry` / `unknown-parent`: a child spec names a roadmap entry or program dir that does not exist. Fix the child's frontmatter (`spec-frontmatter.sh set`) or add the entry with `/speckit.roadmap.write` in gw-docs.
+   - `unknown-entry` / `unknown-parent`: a child spec names a roadmap entry or program dir that does not exist. Fix the child's frontmatter (`spec-frontmatter.sh set`) or add the entry with `/speckit-roadmap-write` in gw-docs.
 
 ## Completion
 

@@ -33,14 +33,6 @@
       "installed_at": "2026-12-04T15:03:38.489481+00:00",
       "updated_at": "2026-12-04T15:03:38.489642+00:00"
     },
-    "gw-epic": {
-      "name": "GW Epic",
-      "version": "2.1.0",
-      "description": "Multi-repo program, run from gw-docs (the program home): specify, plan and task the parent spec in gw-docs specs/, then run gw-add-feature in each child spec worktree, in dependency order, one open PR at a time",
-      "source": "/Users/josef.salyer/projects/gw/gw-agents/speckit/workflows/gw-epic.yml",
-      "installed_at": "2026-12-04T15:03:38.722038+00:00",
-      "updated_at": "2026-12-04T15:03:38.722192+00:00"
-    },
     "gw-sync-branch": {
       "name": "GW Branch Synchronization",
       "version": "1.1.0",
@@ -72,6 +64,14 @@
       "source": "/Users/josef.salyer/projects/gw/gw-agents/speckit/workflows/gw-catalog-maintain.yml",
       "installed_at": "2026-12-04T15:03:39.661668+00:00",
       "updated_at": "2026-12-04T15:03:39.661821+00:00"
+    },
+    "gw-epic": {
+      "name": "GW Epic",
+      "version": "2.2.0",
+      "description": "Multi-repo program, run from gw-docs (the program home): specify, plan and task the parent spec in gw-docs specs/, publish and merge the parent specs, then run gw-add-feature in each child spec worktree, in dependency order, one open PR at a time, and close with a second change in gw-docs for evidence and roadmap status",
+      "source": "/Users/josef.salyer/projects/gw/gw-agents/speckit/workflows/gw-epic.yml",
+      "installed_at": "2026-12-08T16:37:58.525535+00:00",
+      "updated_at": "2026-12-08T16:37:58.525733+00:00"
     }
   }
 }

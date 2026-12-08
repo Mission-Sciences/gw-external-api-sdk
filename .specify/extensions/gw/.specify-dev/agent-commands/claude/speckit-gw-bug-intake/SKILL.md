@@ -1,13 +1,15 @@
 ---
+name: speckit-gw-bug-intake
 description: 'Capture a bug signal (sentry:, jira:, feedback:, recording: or free text) into .specify/bugs/<slug>/signal.md with PII redacted, then hand off to speckit.bug.assess'
+compatibility: Requires spec-kit project structure with .specify/ directory
+metadata:
+  author: General Wisdom
+  source: gw:commands/speckit.gw.bug-intake.md
 ---
 
-
-<!-- Extension: gw -->
-<!-- Config: .specify/extensions/gw/ -->
 # GW Bug Intake
 
-Turn one bug signal into `.specify/bugs/<slug>/signal.md`, redacted at capture, so `/speckit.bug.assess` can assess it. This command gathers evidence only: it never edits source files, never proposes a fix, and never transitions Jira issues.
+Turn one bug signal into `.specify/bugs/<slug>/signal.md`, redacted at capture, so `/speckit-bug-assess` can assess it. This command gathers evidence only: it never edits source files, never proposes a fix, and never transitions Jira issues.
 
 ## User Input
 
@@ -70,7 +72,7 @@ The input is one signal, optionally followed by `slug=<kebab-case>`:
    ```
 
 5. **Link Sentry and Jira.** When both a Sentry issue and a Jira bug are known, add the Sentry issue URL as a comment on the Jira bug (`jira/add_comment.ts`) and, through the Sentry MCP tools, link the Jira key to the Sentry issue when the tool is available. When only a Sentry issue is known, do not create a Jira issue here; the user decides.
-6. **Hand off.** Tell the user (or the workflow) to run `/speckit.bug.assess slug=<slug>` next. The assessment must start from `signal.md`, build a red-capable reproduction (a deterministic, agent-runnable command observed failing) before any root-cause work, and rank 3 to 5 falsifiable hypotheses, each with a prediction and a kill experiment. Those rules are part of the GW bug assessment preset.
+6. **Hand off.** Tell the user (or the workflow) to run `/speckit-bug-assess slug=<slug>` next. The assessment must start from `signal.md`, build a red-capable reproduction (a deterministic, agent-runnable command observed failing) before any root-cause work, and rank 3 to 5 falsifiable hypotheses, each with a prediction and a kill experiment. Those rules are part of the GW bug assessment preset.
 
 ## Completion
 

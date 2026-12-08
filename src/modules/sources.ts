@@ -75,31 +75,32 @@ export class SourcesModuleImpl implements SourcesModule {
 function summaryToOperation(ds: DatasetSummary): SourceOperation {
   return {
     id: ds.id,
-    capabilities: [],
-    typicalPrice: 0,
-    reliability: {
-      successRate: 1,
-      blockRate: 0,
-      typicalRecordCount: null,
-      period: 'unknown',
-      queryCount: 0,
-      insufficientData: true,
-    },
+    name: ds.name,
+    slug: ds.slug,
+    status: ds.status,
+    visibility: ds.visibility,
+    description: ds.description,
+    tags: ds.tags ?? [],
+    credentialMode: ds.credentialMode ?? 'none',
+    enabledEndpoints: [],
+    maxRecordsPerQuery: undefined,
   };
 }
 
 function detailToOperation(ds: DatasetDetail): SourceOperation {
   return {
     id: ds.id,
-    capabilities: [],
-    typicalPrice: 0,
-    reliability: {
-      successRate: 1,
-      blockRate: 0,
-      typicalRecordCount: null,
-      period: 'unknown',
-      queryCount: 0,
-      insufficientData: true,
-    },
+    name: ds.name,
+    slug: ds.slug,
+    status: ds.status,
+    visibility: ds.visibility,
+    description: ds.description,
+    tags: ds.tags ?? [],
+    credentialMode: ds.credentialMode ?? 'none',
+    enabledEndpoints: (ds.enabledEndpoints ?? []).map((ep) => ({
+      operationId: ep.operationId,
+      description: ep.description,
+    })),
+    maxRecordsPerQuery: ds.maxRecordsPerQuery,
   };
 }

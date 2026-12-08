@@ -50,10 +50,14 @@ export class AccessError extends GwError {
 /** 402 — balance cannot cover the reservation. */
 export class InsufficientBalanceError extends GwError {}
 
-/** Client-side — the caller's spending limit would be exceeded before submission. */
+/** Client-side — the caller's spending limit would be exceeded before or after submission. */
 export class SpendingLimitError extends GwError {
-  constructor(message: string) {
+  /** Query ID, present when the query was already accepted before the budget check fired. */
+  readonly queryId: string | undefined;
+
+  constructor(message: string, queryId?: string) {
     super(message, 'SPENDING_LIMIT_EXCEEDED', 0);
+    this.queryId = queryId;
   }
 }
 
@@ -62,6 +66,20 @@ export class ThrottledError extends GwError {}
 
 /** 404 — not found or not visible to the caller. */
 export class NotFoundError extends GwError {}
+
+/** 409 results_too_large — result set exceeds the inline limit; use the export endpoint. */
+export class ResultsTooLargeError extends GwError {
+  constructor(message: string, requestId?: string) {
+    super(message, 'results_too_large', 409, requestId);
+  }
+}
+
+/** Network-level failure — connection refused, DNS error, or request timeout. */
+export class NetworkError extends GwError {
+  constructor(message: string, code: 'REQUEST_TIMEOUT' | 'NETWORK_ERROR', requestId?: string) {
+    super(message, code, 0, requestId);
+  }
+}
 
 /** 5xx or unexpected error after retries. */
 export class ApiError extends GwError {}

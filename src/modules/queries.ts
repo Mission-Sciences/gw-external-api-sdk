@@ -24,7 +24,7 @@ type ApiQueryAccepted = components['schemas']['QueryAccepted'];
 
 const TERMINAL_STATUSES = new Set<string>(['completed', 'failed', 'expired']);
 const DEFAULT_POLL_INTERVAL_MS = 3_000;
-const DEFAULT_TIMEOUT_MS = 120_000;
+const DEFAULT_TIMEOUT_MS = 1_800_000; // 30 minutes
 
 export interface QueriesModule {
   submit(
@@ -67,6 +67,30 @@ export class QueriesModuleImpl implements QueriesModule {
   ): Promise<Query> {
     const idempotencyKey = options?.idempotencyKey ?? randomUUID();
 
+    // Pre-flight budget check: estimate before submission.
+    if (options?.budget?.perQuery !== undefined) {
+      const estimate = await this.http.request<{ estimatedTokens?: number }>(
+        'POST',
+        `/v1/datasets/${encodeURIComponent(request.datasetId)}/queries/estimate`,
+        {
+          body: {
+            operationId: request.operationId,
+            parameters: request.parameters,
+            maxRecords: request.maxRecords,
+          },
+        },
+      );
+      if (
+        estimate.estimatedTokens !== undefined &&
+        estimate.estimatedTokens > options.budget.perQuery
+      ) {
+        throw new SpendingLimitError(
+          `Estimated tokens (${estimate.estimatedTokens}) exceed the per-query budget (${options.budget.perQuery}).`,
+          undefined,
+        );
+      }
+    }
+
     const accepted = await this.http.request<ApiQueryAccepted>('POST', '/v1/queries', {
       body: {
         datasetId: request.datasetId,
@@ -77,12 +101,14 @@ export class QueriesModuleImpl implements QueriesModule {
       idempotencyKey,
     });
 
+    // Post-accept budget check: edge case where reservation exceeds estimate.
     if (
       options?.budget?.perQuery !== undefined &&
       accepted.tokensReserved > options.budget.perQuery
     ) {
       throw new SpendingLimitError(
         `Reserved tokens (${accepted.tokensReserved}) exceed the per-query budget (${options.budget.perQuery}).`,
+        accepted.queryId,
       );
     }
 
@@ -107,7 +133,7 @@ function makeQuery(
     id: queryId,
     async wait(
       waitOptions?: { timeout?: number },
-    ): Promise<QueryResult | { timedOut: true }> {
+    ): Promise<QueryResult | { timedOut: true; lastStatus: QueryStatus | null; reservedTokens: number | null }> {
       const timeoutMs = waitOptions?.timeout ?? DEFAULT_TIMEOUT_MS;
       const deadline = Date.now() + timeoutMs;
 
@@ -124,7 +150,11 @@ function makeQuery(
       }
 
       if (!status || !TERMINAL_STATUSES.has(status.status)) {
-        return { timedOut: true };
+        return {
+          timedOut: true,
+          lastStatus: status ? apiStatusToSdk(status.status) : null,
+          reservedTokens: status?.tokensReserved ?? null,
+        };
       }
 
       return makeQueryResult(queryId, status, http);
@@ -155,27 +185,35 @@ function makeQueryResult(
     expiresAt: null,
 
     async *rawRecords(): AsyncIterable<unknown> {
-      const resp = await http.request<ApiQueryResultsResponse>(
-        'GET',
-        `/v1/queries/${queryId}/results`,
-      );
-      for (const record of resp.results ?? []) {
-        yield record;
-      }
+      let cursor: string | undefined = undefined;
+      do {
+        const url: string = `/v1/queries/${queryId}/results${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`;
+        const resp: ApiQueryResultsResponse & { nextCursor?: string } = await http.request<ApiQueryResultsResponse & { nextCursor?: string }>('GET', url);
+        for (const record of resp.results ?? []) {
+          yield record;
+        }
+        cursor = resp.nextCursor;
+      } while (cursor);
     },
 
     async *profiles(): AsyncIterable<NormalizedProfile> {
-      const resp = await http.request<ApiQueryResultsResponse>(
-        'GET',
-        `/v1/queries/${queryId}/results`,
-      );
-      for (const record of resp.results ?? []) {
-        yield recordToProfile(record as Record<string, unknown>);
-      }
+      let cursor: string | undefined = undefined;
+      do {
+        const url: string = `/v1/queries/${queryId}/results${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`;
+        const resp: ApiQueryResultsResponse & { nextCursor?: string } = await http.request<ApiQueryResultsResponse & { nextCursor?: string }>('GET', url);
+        for (const record of resp.results ?? []) {
+          yield recordToProfile(record as Record<string, unknown>);
+        }
+        cursor = resp.nextCursor;
+      } while (cursor);
     },
 
+    /**
+     * @remarks The External API does not expose a files endpoint.
+     * This iterable is always empty. To download large result sets,
+     * use the query export endpoint (POST /v1/queries/:id/export) directly.
+     */
     files(): AsyncIterable<StoredFile> {
-      // The External API does not expose a dedicated files endpoint.
       return (async function* () {
         // No-op — yield nothing.
       })();

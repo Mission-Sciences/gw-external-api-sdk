@@ -29,5 +29,5 @@ export interface QueryResult {
 
 export interface Query {
   id: string;
-  wait(options?: { timeout?: number }): Promise<QueryResult | { timedOut: true }>;
+  wait(options?: { timeout?: number }): Promise<QueryResult | { timedOut: true; lastStatus: QueryStatus | null; reservedTokens: number | null }>;
 }

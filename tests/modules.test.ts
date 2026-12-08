@@ -1,5 +1,6 @@
 /**
- * Tests for SubjectsModule, DirectionsModule, and QueriesModule with fetch mocking.
+ * Tests for SubjectsModule, DirectionsModule, QueriesModule, and SourcesModule
+ * with fetch mocking.
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -22,6 +23,15 @@ function ok(body: unknown, status = 200): Response {
     ok: true,
     status,
     json: () => Promise.resolve(body),
+    headers: { get: () => null },
+  } as unknown as Response;
+}
+
+function notFound(): Response {
+  return {
+    ok: false,
+    status: 404,
+    json: () => Promise.resolve({ code: 'not_found', detail: 'Not found' }),
     headers: { get: () => null },
   } as unknown as Response;
 }
@@ -82,6 +92,51 @@ describe('subjects.identify', () => {
     expect(result.entities[0]?.entityType).toBe('person');
     expect(result.entities[0]?.attributes['gwId']).toBe('gw:person:elon-1');
     expect(result.subject?.entityType).toBe('person');
+  });
+
+  it('defaults createMissing to false (opt-in)', async () => {
+    let capturedBody: unknown;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string, init?: { body?: string }) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/entities/identify')) {
+          capturedBody = JSON.parse(init?.body ?? '{}');
+          return Promise.resolve(ok({ entities: [], meta: {} }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    // Call without options — should default to createMissing: false
+    await gw.subjects.identify('Some text');
+
+    expect((capturedBody as Record<string, unknown>)['createMissing']).toBe(false);
+  });
+
+  it('sets createMissing to true when createEntities: true is passed', async () => {
+    let capturedBody: unknown;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string, init?: { body?: string }) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/entities/identify')) {
+          capturedBody = JSON.parse(init?.body ?? '{}');
+          return Promise.resolve(ok({ entities: [], meta: {} }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    await gw.subjects.identify('Some text', { createEntities: true });
+
+    expect((capturedBody as Record<string, unknown>)['createMissing']).toBe(true);
   });
 });
 
@@ -146,6 +201,109 @@ describe('queries.submit', () => {
     // Should be a valid UUID format.
     expect(capturedKey).toMatch(/^[0-9a-f-]{36}$/i);
   });
+
+  it('calls estimate endpoint BEFORE submission when budget is set', async () => {
+    const callOrder: string[] = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/queries/estimate')) {
+          callOrder.push('estimate');
+          return Promise.resolve(ok({ estimatedTokens: 30 }));
+        }
+        if (url.includes('/v1/queries') && !url.includes('/v1/queries/')) {
+          callOrder.push('submit');
+          return Promise.resolve(ok({
+            queryId: 'qry_budget_ok',
+            status: 'pending',
+            tokensReserved: 30,
+            submittedAt: new Date().toISOString(),
+          }, 202));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    await gw.queries.submit(
+      { datasetId: 'ds-budget', operationId: 'op-1' },
+      { budget: { perQuery: 100 } },
+    );
+
+    expect(callOrder[0]).toBe('estimate');
+    expect(callOrder[1]).toBe('submit');
+  });
+
+  it('throws SpendingLimitError before submission when estimate exceeds budget', async () => {
+    const { SpendingLimitError } = await import('../src/errors/index.js');
+    let submitCalled = false;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/queries/estimate')) {
+          return Promise.resolve(ok({ estimatedTokens: 200 }));
+        }
+        if (url.includes('/v1/queries') && !url.includes('/v1/queries/')) {
+          submitCalled = true;
+          return Promise.resolve(ok({
+            queryId: 'qry_never',
+            status: 'pending',
+            tokensReserved: 200,
+            submittedAt: new Date().toISOString(),
+          }, 202));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const err = await gw.queries.submit(
+      { datasetId: 'ds-1', operationId: 'op-1' },
+      { budget: { perQuery: 50 } },
+    ).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(SpendingLimitError);
+    expect((err as InstanceType<typeof SpendingLimitError>).queryId).toBeUndefined();
+    expect(submitCalled).toBe(false);
+  });
+
+  it('throws SpendingLimitError with queryId when post-accept check fires', async () => {
+    const { SpendingLimitError } = await import('../src/errors/index.js');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/queries/estimate')) {
+          // Estimate is within budget — no pre-flight throw
+          return Promise.resolve(ok({ estimatedTokens: 40 }));
+        }
+        // Returns reserved tokens exceeding the budget (edge case)
+        return Promise.resolve(ok({
+          queryId: 'qry_budget',
+          status: 'pending',
+          tokensReserved: 100,
+          submittedAt: new Date().toISOString(),
+        }, 202));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const err = await gw.queries.submit(
+      { datasetId: 'ds-1', operationId: 'op-1' },
+      { budget: { perQuery: 50 } },
+    ).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(SpendingLimitError);
+    expect((err as InstanceType<typeof SpendingLimitError>).queryId).toBe('qry_budget');
+  });
 });
 
 describe('query.wait', () => {
@@ -187,7 +345,7 @@ describe('query.wait', () => {
     expect(pollCount).toBeGreaterThanOrEqual(3);
   });
 
-  it('returns timedOut when timeout expires before terminal status', async () => {
+  it('returns timedOut with lastStatus and reservedTokens when timeout expires', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string) => {
@@ -197,7 +355,7 @@ describe('query.wait', () => {
         return Promise.resolve(ok({
           queryId: 'qry_slow',
           status: 'executing',
-          tokensReserved: 10,
+          tokensReserved: 42,
           submittedAt: new Date().toISOString(),
           pollAfterSeconds: 0,
         }));
@@ -209,6 +367,48 @@ describe('query.wait', () => {
     const result = await query.wait({ timeout: 50 }); // 50 ms timeout
 
     expect('timedOut' in result && (result as { timedOut: true }).timedOut).toBe(true);
+    if ('timedOut' in result) {
+      expect(result.lastStatus).toBe('running');
+      expect(result.reservedTokens).toBe(42);
+    }
+  });
+});
+
+describe('QueryResult.rawRecords pagination', () => {
+  it('follows nextCursor across pages', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/results?cursor=page2')) {
+          return Promise.resolve(ok({ results: [{ id: 'rec3' }, { id: 'rec4' }], nextCursor: undefined }));
+        }
+        if (url.includes('/results')) {
+          return Promise.resolve(ok({ results: [{ id: 'rec1' }, { id: 'rec2' }], nextCursor: 'page2' }));
+        }
+        return Promise.resolve(ok({
+          queryId: 'qry_pages',
+          status: 'completed',
+          tokensReserved: 5,
+          recordCount: 4,
+          submittedAt: new Date().toISOString(),
+        }));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const query = await gw.queries.lookup('qry_pages');
+    const result = await query.wait();
+    if ('timedOut' in result) throw new Error('Unexpected timeout');
+
+    const records: unknown[] = [];
+    for await (const r of result.rawRecords()) {
+      records.push(r);
+    }
+    expect(records).toHaveLength(4);
+    expect((records[0] as { id: string }).id).toBe('rec1');
+    expect((records[3] as { id: string }).id).toBe('rec4');
   });
 });
 
@@ -256,6 +456,81 @@ describe('QueryResult.profiles', () => {
   });
 });
 
+describe('sources.search', () => {
+  it('maps real DatasetSummary fields to SourceOperation', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        'openid-configuration': () => ok({ token_endpoint: OIDC_URL }),
+        '/oauth2/token': () => ok({ access_token: 'tok', expires_in: 3600 }),
+        '/v1/datasets/search': () => ok({
+          items: [
+            {
+              id: 'ds-123',
+              name: 'UK Companies House',
+              description: 'Real-time UK company data.',
+              slug: 'companieshouse_uk',
+              status: 'active',
+              visibility: 'public',
+              tags: ['organization', 'uk'],
+              credentialMode: 'none',
+            },
+          ],
+        }),
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const results = await gw.sources.search({ text: 'companies' });
+
+    expect(results).toHaveLength(1);
+    const src = results[0]!;
+    expect(src.id).toBe('ds-123');
+    expect(src.name).toBe('UK Companies House');
+    expect(src.slug).toBe('companieshouse_uk');
+    expect(src.status).toBe('active');
+    expect(src.visibility).toBe('public');
+    expect(src.tags).toContain('organization');
+    expect(src.credentialMode).toBe('none');
+  });
+});
+
+describe('sources.read', () => {
+  it('maps real DatasetDetail fields to SourceOperation', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        'openid-configuration': () => ok({ token_endpoint: OIDC_URL }),
+        '/oauth2/token': () => ok({ access_token: 'tok', expires_in: 3600 }),
+        '/v1/datasets/': () => ok({
+          id: 'ds-456',
+          name: 'OFAC SDN List',
+          description: 'US Treasury sanctions.',
+          slug: 'ofac_sdn',
+          status: 'active',
+          visibility: 'public',
+          tags: ['sanctions'],
+          credentialMode: 'none',
+          maxRecordsPerQuery: 500,
+          enabledEndpoints: [
+            { operationId: 'search_by_name', description: 'Search by name' },
+          ],
+        }),
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const src = await gw.sources.read('ds-456');
+
+    expect(src).not.toBeNull();
+    expect(src!.id).toBe('ds-456');
+    expect(src!.name).toBe('OFAC SDN List');
+    expect(src!.maxRecordsPerQuery).toBe(500);
+    expect(src!.enabledEndpoints).toHaveLength(1);
+    expect(src!.enabledEndpoints[0]?.operationId).toBe('search_by_name');
+  });
+});
+
 describe('GeneralWisdom.balance', () => {
   it('calls GET /v1/account/balance', async () => {
     vi.stubGlobal(
@@ -280,7 +555,7 @@ describe('GeneralWisdom.balance', () => {
 });
 
 describe('GeneralWisdom.usage', () => {
-  it('calls GET /v1/account/usage with date range', async () => {
+  it('calls GET /v1/account/usage with date range and returns queryCount/requestCount', async () => {
     let capturedUrl: string | undefined;
 
     vi.stubGlobal(
@@ -311,6 +586,8 @@ describe('GeneralWisdom.usage', () => {
     });
 
     expect(result.tokens).toBe(3800);
+    expect(result.queryCount).toBe(42);
+    expect(result.requestCount).toBe(120);
     expect(capturedUrl).toContain('from=2026-09-01');
     expect(capturedUrl).toContain('to=2026-09-30');
   });
@@ -342,59 +619,178 @@ describe('GeneralWisdom.price', () => {
   });
 });
 
-describe('SpendingLimitError from queries.submit', () => {
-  it('throws SpendingLimitError when reserved tokens exceed budget', async () => {
+describe('directions.forEntityType', () => {
+  it('falls back to static list when API returns 404', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string) => {
         if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
         if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
-        // Returns 100 reserved tokens.
-        return Promise.resolve(ok({
-          queryId: 'qry_budget',
-          status: 'pending',
-          tokensReserved: 100,
-          submittedAt: new Date().toISOString(),
-        }, 202));
+        if (url.includes('/v1/directions')) return Promise.resolve(notFound());
+        return Promise.resolve(ok({}));
       }),
     );
 
     const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
-    const { SpendingLimitError } = await import('../src/errors/index.js');
-
-    await expect(
-      gw.queries.submit(
-        { datasetId: 'ds-1', operationId: 'op-1' },
-        { budget: { perQuery: 50 } },
-      ),
-    ).rejects.toBeInstanceOf(SpendingLimitError);
-  });
-});
-
-describe('directions.forEntityType', () => {
-  it('returns skeleton steps for a known entity type without a network call', async () => {
-    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
-
     const steps = await gw.directions.forEntityType('person');
 
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.every((s) => typeof s.attribute === 'string')).toBe(true);
     expect(steps.every((s) => Array.isArray(s.options))).toBe(true);
-    // No network call needed, so options are empty.
+    // Static fallback always has empty options.
     expect(steps.every((s) => s.options.length === 0)).toBe(true);
   });
 
-  it('returns vessel predicates for vessel entity type', async () => {
+  it('returns vessel predicates for vessel entity type (static fallback)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        return Promise.resolve(notFound());
+      }),
+    );
     const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
     const steps = await gw.directions.forEntityType('vessel');
     const attributes = steps.map((s) => s.attribute);
     expect(attributes).toContain('HAS_FLAG');
   });
 
-  it('returns empty array for unknown entity type', async () => {
+  it('returns empty array for unknown entity type (static fallback)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        return Promise.resolve(notFound());
+      }),
+    );
     const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
     const steps = await gw.directions.forEntityType('unknown_type');
     expect(steps).toEqual([]);
+  });
+
+  it('uses live API response when endpoint exists', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/directions')) {
+          return Promise.resolve(ok({
+            directionTemplate: {
+              predicateBindings: [
+                { predicate: 'HAS_EMAIL', bindings: [] },
+                { predicate: 'HAS_EMPLOYER', bindings: [] },
+              ],
+            },
+          }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const steps = await gw.directions.forEntityType('person');
+    expect(steps.map((s) => s.attribute)).toEqual(['HAS_EMAIL', 'HAS_EMPLOYER']);
+  });
+});
+
+describe('directions resolveTemplate', () => {
+  it('flattens body wrapper and substitutes placeholders', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/directions')) {
+          return Promise.resolve(ok({
+            directionTemplate: {
+              predicateBindings: [
+                {
+                  predicate: 'HAS_EMAIL',
+                  bindings: [
+                    {
+                      datasetId: 'ds-1',
+                      operationId: 'search',
+                      paramTemplate: {
+                        body: { name: '{{subjectName}}', id: '{{subjectCanonicalId}}' },
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const subject = gw.subjects.build('person', {
+      attributes: { name: 'Alice', canonicalId: 'gw:person:alice' },
+    });
+    // We need a canonicalId to call forSubject.
+    // Use forEntityType fallback instead, by getting directions for subject directly:
+    // simulate by calling the directions mock above via forSubject
+    const subjectWithCanonicalId = {
+      ...subject,
+      attributes: { ...subject.attributes, canonicalId: 'gw:person:alice' },
+    };
+    const steps = await gw.directions.forSubject(subjectWithCanonicalId);
+
+    expect(steps).toHaveLength(1);
+    const opt = steps[0]!.options[0]!;
+    // After flattening body wrapper, name and id are top-level.
+    expect(opt.inputs['name']).toBe('Alice');
+    expect(opt.inputs['id']).toBe('gw:person:alice');
+  });
+
+  it('detects unresolved placeholders and marks option as not ready', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/directions')) {
+          return Promise.resolve(ok({
+            directionTemplate: {
+              predicateBindings: [
+                {
+                  predicate: 'HAS_EMPLOYER',
+                  bindings: [
+                    {
+                      datasetId: 'ds-2',
+                      operationId: 'lookup',
+                      paramTemplate: {
+                        // {{unknownVar}} is not substituted by resolveTemplate
+                        query: '{{unknownVar}}',
+                        name: '{{subjectName}}',
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const subject = {
+      entityType: 'person',
+      attributes: { name: 'Bob', canonicalId: 'gw:person:bob' },
+      related: [],
+    };
+    const steps = await gw.directions.forSubject(subject);
+
+    expect(steps).toHaveLength(1);
+    const opt = steps[0]!.options[0]!;
+    // {{unknownVar}} is unresolved → missingInputs should contain it.
+    expect(opt.missingInputs).toContain('unknownVar');
+    expect(opt.ready).toBe(false);
   });
 });
 

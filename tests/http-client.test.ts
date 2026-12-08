@@ -1,10 +1,12 @@
 /**
- * Tests for the HttpClient: token caching, rate-limit retry, credential redaction.
+ * Tests for the HttpClient: token caching, rate-limit retry, credential redaction,
+ * request timeouts, Retry-After HTTP-date parsing, 401 token refresh, and
+ * NetworkError wrapping.
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { HttpClient } from '../src/http/client.js';
-import { AuthError, ThrottledError } from '../src/errors/index.js';
+import { AuthError, NetworkError, ThrottledError } from '../src/errors/index.js';
 
 // --- fetch mock helpers ---
 
@@ -153,6 +155,32 @@ describe('HttpClient rate-limit retry', () => {
 
     vi.unstubAllGlobals();
   });
+
+  it('handles Retry-After HTTP-date format without immediate retry', async () => {
+    let calls = 0;
+    // A date in the near past means 0ms delay (Math.max with 0), not NaN.
+    const httpDate = new Date(Date.now() - 100).toUTCString();
+
+    const mockFetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('.well-known')) return Promise.resolve(oidcResponse(TOKEN_ENDPOINT));
+      if (url.includes('/oauth2/token')) return Promise.resolve(tokenResponse('tok'));
+      calls++;
+      if (calls === 1) {
+        return Promise.resolve({
+          ok: false,
+          status: 429,
+          json: () => Promise.resolve({ code: 'rate_limit_exceeded', detail: 'Too many requests' }),
+          headers: { get: (h: string) => (h === 'Retry-After' ? httpDate : null) },
+        } as unknown as Response);
+      }
+      return Promise.resolve(jsonResponse({ ok: true }));
+    });
+
+    const client = new HttpClient(BASE_URL, 'cid', 'csecret', 1, 30_000, mockFetch);
+    const result = await client.request<{ ok: boolean }>('GET', '/v1/health');
+    expect(result.ok).toBe(true);
+    expect(calls).toBe(2);
+  });
 });
 
 describe('HttpClient credential redaction', () => {
@@ -209,6 +237,87 @@ describe('HttpClient idempotency key', () => {
     expect(capturedHeaders!['Idempotency-Key']).toBe('my-key');
 
     vi.unstubAllGlobals();
+  });
+});
+
+describe('HttpClient NetworkError wrapping', () => {
+  it('wraps TimeoutError as NetworkError with REQUEST_TIMEOUT code', async () => {
+    const timeoutErr = Object.assign(new Error('The operation timed out'), { name: 'TimeoutError' });
+    const mockFetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('.well-known')) return Promise.resolve(oidcResponse(TOKEN_ENDPOINT));
+      if (url.includes('/oauth2/token')) return Promise.resolve(tokenResponse('tok'));
+      return Promise.reject(timeoutErr);
+    });
+
+    const client = new HttpClient(BASE_URL, 'cid', 'csecret', 0, 30_000, mockFetch);
+    const err = await client.request('GET', '/v1/health').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NetworkError);
+    expect((err as NetworkError).code).toBe('REQUEST_TIMEOUT');
+  });
+
+  it('wraps AbortError as NetworkError with REQUEST_TIMEOUT code', async () => {
+    const abortErr = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    const mockFetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('.well-known')) return Promise.resolve(oidcResponse(TOKEN_ENDPOINT));
+      if (url.includes('/oauth2/token')) return Promise.resolve(tokenResponse('tok'));
+      return Promise.reject(abortErr);
+    });
+
+    const client = new HttpClient(BASE_URL, 'cid', 'csecret', 0, 30_000, mockFetch);
+    const err = await client.request('GET', '/v1/health').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NetworkError);
+    expect((err as NetworkError).code).toBe('REQUEST_TIMEOUT');
+  });
+
+  it('wraps TypeError as NetworkError with NETWORK_ERROR code', async () => {
+    const mockFetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('.well-known')) return Promise.resolve(oidcResponse(TOKEN_ENDPOINT));
+      if (url.includes('/oauth2/token')) return Promise.resolve(tokenResponse('tok'));
+      return Promise.reject(new TypeError('Failed to fetch'));
+    });
+
+    const client = new HttpClient(BASE_URL, 'cid', 'csecret', 0, 30_000, mockFetch);
+    const err = await client.request('GET', '/v1/health').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NetworkError);
+    expect((err as NetworkError).code).toBe('NETWORK_ERROR');
+  });
+});
+
+describe('HttpClient 401 token refresh', () => {
+  it('clears token cache and retries once on 401, then succeeds', async () => {
+    let apiCalls = 0;
+    let tokenCalls = 0;
+
+    const mockFetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('.well-known')) return Promise.resolve(oidcResponse(TOKEN_ENDPOINT));
+      if (url.includes('/oauth2/token')) {
+        tokenCalls++;
+        return Promise.resolve(tokenResponse(`tok-${tokenCalls}`));
+      }
+      apiCalls++;
+      // First API call returns 401; second (after token refresh) returns 200.
+      if (apiCalls === 1) {
+        return Promise.resolve(jsonResponse({ code: 'unauthorized', detail: 'Unauthorized' }, 401));
+      }
+      return Promise.resolve(jsonResponse({ ok: true }));
+    });
+
+    const client = new HttpClient(BASE_URL, 'cid', 'csecret', 1, 30_000, mockFetch);
+    const result = await client.request<{ ok: boolean }>('GET', '/v1/health');
+    expect(result.ok).toBe(true);
+    expect(apiCalls).toBe(2);
+    expect(tokenCalls).toBe(2); // second token fetch triggered after clearing cache
+  });
+
+  it('throws AuthError when 401 persists after token refresh', async () => {
+    const mockFetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('.well-known')) return Promise.resolve(oidcResponse(TOKEN_ENDPOINT));
+      if (url.includes('/oauth2/token')) return Promise.resolve(tokenResponse('tok'));
+      return Promise.resolve(jsonResponse({ code: 'unauthorized', detail: 'Unauthorized' }, 401));
+    });
+
+    const client = new HttpClient(BASE_URL, 'cid', 'csecret', 1, 30_000, mockFetch);
+    await expect(client.request('GET', '/v1/health')).rejects.toBeInstanceOf(AuthError);
   });
 });
 

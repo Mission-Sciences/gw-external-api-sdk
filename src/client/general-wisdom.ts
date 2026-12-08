@@ -29,8 +29,8 @@ import { TaxonomyModuleImpl } from '../modules/taxonomy.js';
 import { CONTRACT_VERSION } from '../generated/contract-version.js';
 
 const BASE_URLS: Record<'dev' | 'prod', string> = {
-  dev: 'https://external.dev.generalwisdom.io',
-  prod: 'https://external.generalwisdom.io',
+  dev: 'https://external.dev.generalwisdom.com',
+  prod: 'https://external.platform.generalwisdom.com',
 };
 
 export interface GeneralWisdomOptions {
@@ -61,6 +61,18 @@ export interface GeneralWisdomOptions {
   budget?: {
     perQuery?: number;
   };
+  /**
+   * Per-request timeout in milliseconds. Requests that exceed this duration
+   * are aborted and throw `NetworkError` with code `REQUEST_TIMEOUT`.
+   * @default 30_000
+   */
+  requestTimeout?: number;
+  /**
+   * Custom `fetch` implementation. Useful for testing or environments where the
+   * global `fetch` is unavailable or should be replaced (e.g. Node.js HTTP proxies).
+   * Defaults to `globalThis.fetch`.
+   */
+  fetchImpl?: typeof globalThis.fetch;
 }
 
 /** General Wisdom SDK client. Instantiate once and reuse across requests. */
@@ -90,6 +102,8 @@ export class GeneralWisdom {
       options.clientId,
       options.clientSecret,
       options.retries ?? 3,
+      options.requestTimeout,
+      options.fetchImpl,
     );
     this.defaultBudget = options.budget;
 
@@ -127,14 +141,14 @@ export class GeneralWisdom {
    * Read token usage for a given period.
    * Requires the `ext/account.read` scope.
    */
-  async usage(period: { from: Date; to: Date }): Promise<{ tokens: number }> {
+  async usage(period: { from: Date; to: Date }): Promise<{ tokens: number; queryCount: number; requestCount: number }> {
     const from = period.from.toISOString().split('T')[0]!;
     const to = period.to.toISOString().split('T')[0]!;
-    const resp = await this.http.request<{ tokensReserved: number }>(
+    const resp = await this.http.request<{ tokensReserved: number; queryCount: number; requestCount: number }>(
       'GET',
       `/v1/account/usage?from=${from}&to=${to}`,
     );
-    return { tokens: resp.tokensReserved };
+    return { tokens: resp.tokensReserved, queryCount: resp.queryCount, requestCount: resp.requestCount };
   }
 
   /**

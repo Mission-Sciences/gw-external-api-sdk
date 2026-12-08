@@ -30,6 +30,8 @@ export interface DirectionsModule {
 
   /**
    * Retrieve directions for a known entity type without a specific subject.
+   * Calls GET /v1/directions?entityType=... and falls back to a built-in
+   * static list if the endpoint returns 404.
    */
   forEntityType(entityType: string): Promise<DirectionStep[]>;
 }
@@ -82,19 +84,44 @@ export class DirectionsModuleImpl implements DirectionsModule {
   }
 
   async forEntityType(entityType: string): Promise<DirectionStep[]> {
-    // Without a resolved subject we cannot call POST /v1/directions, which requires a
-    // canonicalId. Build a minimal template from the taxonomy's built-in defaults so
-    // callers get a stable (but binding-free) step list they can iterate.
-    const builtInPredicates: Record<string, string[]> = {
+    try {
+      const resp = await this.http.request<{
+        directionTemplate: DirectionsResponse['directionTemplate'];
+        uncoveredPredicates?: string[];
+      }>('GET', `/v1/directions?entityType=${encodeURIComponent(entityType)}`);
+
+      const subject = this.buildFallbackSubject(entityType);
+      return resp.directionTemplate.predicateBindings.map((pb) => ({
+        attribute: pb.predicate,
+        options: pb.bindings.map((b) => this.bindingToOption(b, pb.predicate, subject)),
+      }));
+    } catch (err) {
+      // Fall back to built-in static list when the endpoint is not yet deployed.
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        (err as { status: number }).status === 404
+      ) {
+        return this.staticFallback(entityType);
+      }
+      throw err;
+    }
+  }
+
+  private staticFallback(entityType: string): DirectionStep[] {
+    const builtIn: Record<string, string[]> = {
       person: ['HAS_EMAIL', 'HAS_EMPLOYER', 'HAS_LOCATION', 'HAS_PHONE'],
       organization: ['HAS_ADDRESS', 'HAS_REGISTERED_AGENT', 'HAS_DIRECTOR', 'HAS_FILING'],
       vessel: ['HAS_FLAG', 'HAS_IMO', 'HAS_OWNER', 'HAS_PORT_CALL'],
       aircraft: ['HAS_REGISTRATION', 'HAS_OWNER', 'HAS_ROUTE'],
       location: ['HAS_COORDINATES', 'HAS_COUNTRY', 'HAS_POSTAL_CODE'],
     };
+    return (builtIn[entityType] ?? []).map((p) => ({ attribute: p, options: [] }));
+  }
 
-    const predicates = builtInPredicates[entityType] ?? [];
-    return predicates.map((predicate) => ({ attribute: predicate, options: [] }));
+  private buildFallbackSubject(entityType: string): Subject {
+    return { entityType, attributes: {}, related: [] };
   }
 
   private responseToSteps(resp: DirectionsResponse, subject: Subject): DirectionStep[] {
@@ -111,17 +138,22 @@ export class DirectionsModuleImpl implements DirectionsModule {
     predicate: string,
     subject: Subject,
   ): DirectionOption {
-    const ready = !!(binding.datasetId && binding.operationId);
-    const missingInputs: string[] = [];
-
-    if (!binding.datasetId) missingInputs.push('datasetId');
-    if (!binding.operationId) missingInputs.push('operationId');
-
     // Resolve parameter template using subject attributes.
-    const inputs = resolveTemplate(
-      binding.paramTemplate ?? {},
-      subject,
-    );
+    const inputs = resolveTemplate(binding.paramTemplate ?? {}, subject);
+
+    // Detect unresolved placeholders → missingInputs
+    const unresolved = new Set<string>();
+    for (const v of Object.values(inputs)) {
+      if (typeof v === 'string') {
+        for (const m of v.matchAll(/\{\{(\w+)\}\}/g)) {
+          unresolved.add(m[1]!);
+        }
+      }
+    }
+    if (!binding.datasetId) unresolved.add('datasetId');
+    if (!binding.operationId) unresolved.add('operationId');
+    const missingInputs = [...unresolved];
+    const ready = missingInputs.length === 0;
 
     const http = this.http;
     const getQueries = this.getQueries;
@@ -182,27 +214,46 @@ export class DirectionsModuleImpl implements DirectionsModule {
 }
 
 /**
- * Substitute `{{subjectName}}` and `{{subjectCanonicalId}}` placeholders inside
- * a param template using subject attribute values.
+ * Flatten body/input wrappers from a param template, then substitute
+ * `{{subjectName}}` and `{{subjectCanonicalId}}` placeholders.
  */
 function resolveTemplate(
   template: Record<string, unknown>,
   subject: Subject,
 ): Record<string, unknown> {
+  // Flatten body wrapper
+  let flat: Record<string, unknown> = { ...template };
+  if (
+    typeof flat['body'] === 'object' &&
+    flat['body'] !== null &&
+    !Array.isArray(flat['body'])
+  ) {
+    const { body, ...rest } = flat;
+    flat = { ...(body as Record<string, unknown>), ...rest };
+  }
+  // Flatten input wrapper
+  if (
+    typeof flat['input'] === 'object' &&
+    flat['input'] !== null &&
+    !Array.isArray(flat['input'])
+  ) {
+    const { input, ...rest } = flat;
+    flat = { ...(input as Record<string, unknown>), ...rest };
+  }
+
   const name =
     (subject.attributes['name'] as string | undefined) ??
     (subject.attributes['mentionText'] as string | undefined) ??
     '';
   const canonicalId = (subject.attributes['canonicalId'] as string | undefined) ?? '';
 
-  const substitute = (v: unknown): unknown => {
-    if (typeof v !== 'string') return v;
-    return v
-      .replace(/\{\{subjectName\}\}/g, name)
-      .replace(/\{\{subjectCanonicalId\}\}/g, canonicalId);
-  };
-
-  return Object.fromEntries(
-    Object.entries(template).map(([k, v]) => [k, substitute(v)]),
-  );
+  const resolved: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(flat)) {
+    resolved[k] = typeof v === 'string'
+      ? v
+          .replace(/\{\{subjectName\}\}/g, name)
+          .replace(/\{\{subjectCanonicalId\}\}/g, canonicalId)
+      : v;
+  }
+  return resolved;
 }

@@ -72,7 +72,7 @@ export class SubjectsModuleImpl implements SubjectsModule {
     const resp = await this.http.request<IdentifyResponse>('POST', '/v1/entities/identify', {
       body: {
         text,
-        createMissing: options?.createEntities !== false,
+        createMissing: options?.createEntities === true,
       },
     });
 

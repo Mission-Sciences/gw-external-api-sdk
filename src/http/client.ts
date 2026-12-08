@@ -9,6 +9,9 @@
  * - Idempotency-Key header injection
  * - Credential redaction from all error messages
  * - Typed error mapping from HTTP status codes
+ * - Per-request AbortSignal timeout (default 30 s)
+ * - Automatic token refresh on 401 (once per request)
+ * - NetworkError wrapping for AbortError/TimeoutError and TypeError
  */
 
 import {
@@ -16,7 +19,9 @@ import {
   ApiError,
   AuthError,
   InsufficientBalanceError,
+  NetworkError,
   NotFoundError,
+  ResultsTooLargeError,
   ThrottledError,
   ValidationError,
 } from '../errors/index.js';
@@ -26,11 +31,24 @@ interface TokenCacheEntry {
   expiresAt: number;
 }
 
+const MAX_RETRY_DELAY_MS = 60_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+
+function parseRetryAfter(header: string): number {
+  const seconds = parseInt(header, 10);
+  if (!isNaN(seconds)) return Math.min(seconds * 1000, MAX_RETRY_DELAY_MS);
+  const date = Date.parse(header);
+  if (!isNaN(date)) return Math.min(Math.max(date - Date.now(), 0), MAX_RETRY_DELAY_MS);
+  return 1_000; // fallback
+}
+
 export class HttpClient {
   private readonly baseUrl: string;
   private readonly clientId: string;
   private readonly clientSecret: string;
   private readonly retries: number;
+  private readonly requestTimeout: number;
+  private readonly fetchFn: typeof globalThis.fetch;
 
   private tokenCache: TokenCacheEntry | null = null;
   private tokenRenewalPromise: Promise<string> | null = null;
@@ -41,16 +59,27 @@ export class HttpClient {
     clientId: string,
     clientSecret: string,
     retries = 3,
+    requestTimeout?: number,
+    fetchImpl?: typeof globalThis.fetch,
   ) {
     this.baseUrl = baseUrl;
     this.clientId = clientId;
     this.clientSecret = clientSecret;
     this.retries = retries;
+    this.requestTimeout = requestTimeout ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    this.fetchFn = fetchImpl ?? globalThis.fetch;
   }
 
   private async resolveTokenEndpoint(): Promise<string> {
     if (this.tokenEndpoint) return this.tokenEndpoint;
-    const res = await fetch(`${this.baseUrl}/.well-known/openid-configuration`);
+    let res: Response;
+    try {
+      res = await this.fetchFn(`${this.baseUrl}/.well-known/openid-configuration`, {
+        signal: AbortSignal.timeout(this.requestTimeout),
+      });
+    } catch (err) {
+      throw this.wrapFetchError(err);
+    }
     if (!res.ok) {
       throw new ApiError(
         `OIDC discovery failed: ${res.status}`,
@@ -86,11 +115,17 @@ export class HttpClient {
       client_secret: this.clientSecret,
     });
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    });
+    let res: Response;
+    try {
+      res = await this.fetchFn(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+        signal: AbortSignal.timeout(this.requestTimeout),
+      });
+    } catch (err) {
+      throw this.wrapFetchError(err);
+    }
 
     if (!res.ok) {
       const raw = await res.text().catch(() => '');
@@ -115,6 +150,22 @@ export class HttpClient {
       .replace(new RegExp(escapeRegex(this.clientId), 'g'), '[CLIENT_ID]');
   }
 
+  /** Wrap a raw fetch throw (AbortError/TimeoutError/TypeError) into a typed SDK error. */
+  private wrapFetchError(err: unknown): NetworkError | unknown {
+    if (err instanceof Error) {
+      if (err.name === 'AbortError' || err.name === 'TimeoutError') {
+        return new NetworkError(
+          `Request timed out after ${this.requestTimeout}ms`,
+          'REQUEST_TIMEOUT',
+        );
+      }
+      if (err instanceof TypeError) {
+        return new NetworkError(`Network error: ${err.message}`, 'NETWORK_ERROR');
+      }
+    }
+    return err;
+  }
+
   async request<T>(
     method: string,
     path: string,
@@ -125,6 +176,7 @@ export class HttpClient {
     } = {},
   ): Promise<T> {
     const { body, idempotencyKey, headers: extraHeaders = {} } = options;
+    let tokenRefreshed = false;
 
     for (let attempt = 0; attempt <= this.retries; attempt++) {
       const token = await this.acquireToken();
@@ -136,11 +188,26 @@ export class HttpClient {
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
 
-      const res = await fetch(`${this.baseUrl}${path}`, {
-        method,
-        headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-      });
+      let res: Response;
+      try {
+        res = await this.fetchFn(`${this.baseUrl}${path}`, {
+          method,
+          headers,
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+          signal: AbortSignal.timeout(this.requestTimeout),
+        });
+      } catch (err) {
+        const wrapped = this.wrapFetchError(err);
+        throw wrapped;
+      }
+
+      // 401: clear token cache and retry once with a fresh token.
+      if (res.status === 401 && !tokenRefreshed) {
+        this.tokenCache = null;
+        tokenRefreshed = true;
+        attempt--;  // compensate for the for-loop's upcoming attempt++
+        continue;
+      }
 
       if (res.status === 429) {
         if (attempt === this.retries) {
@@ -154,7 +221,7 @@ export class HttpClient {
         }
         const retryAfterHeader = res.headers.get('Retry-After');
         const delayMs = retryAfterHeader
-          ? parseInt(retryAfterHeader, 10) * 1000
+          ? parseRetryAfter(retryAfterHeader)
           : 1_000 * 2 ** attempt;
         await sleep(delayMs);
         continue;
@@ -207,6 +274,11 @@ export class HttpClient {
         throw new AuthError(safeMessage, code, 403, requestId ?? undefined);
       case 404:
         throw new NotFoundError(safeMessage, code, 404, requestId ?? undefined);
+      case 409:
+        if (code === 'results_too_large') {
+          throw new ResultsTooLargeError(safeMessage, requestId ?? undefined);
+        }
+        throw new ApiError(safeMessage, code, 409, requestId ?? undefined);
       default:
         throw new ApiError(safeMessage, code, res.status, requestId ?? undefined);
     }

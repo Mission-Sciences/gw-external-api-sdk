@@ -413,7 +413,7 @@ describe('QueryResult.rawRecords pagination', () => {
 });
 
 describe('QueryResult.profiles', () => {
-  it('converts raw records to NormalizedProfile objects', async () => {
+  it('converts platform-normalised records (with gwId/entityType) correctly', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string) => {
@@ -427,13 +427,9 @@ describe('QueryResult.profiles', () => {
             ],
           }));
         }
-        // GET /v1/queries/qry_p
         return Promise.resolve(ok({
-          queryId: 'qry_p',
-          status: 'completed',
-          tokensReserved: 5,
-          recordCount: 1,
-          submittedAt: new Date().toISOString(),
+          queryId: 'qry_p', status: 'completed', tokensReserved: 5,
+          recordCount: 1, submittedAt: new Date().toISOString(),
         }));
       }),
     );
@@ -441,18 +437,91 @@ describe('QueryResult.profiles', () => {
     const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
     const query = await gw.queries.lookup('qry_p');
     const result = await query.wait();
-
     if ('timedOut' in result) throw new Error('Unexpected timeout');
 
     const profiles: unknown[] = [];
-    for await (const profile of result.profiles()) {
-      profiles.push(profile);
-    }
+    for await (const profile of result.profiles()) profiles.push(profile);
 
     expect(profiles).toHaveLength(1);
-    const p = profiles[0] as { entityType: string; valuesOf: (k: string) => unknown[] };
+    const p = profiles[0] as { gwId: string | undefined; entityType: string; valuesOf: (k: string) => unknown[] };
+    expect(p.gwId).toBe('gw:person:1');
     expect(p.entityType).toBe('person');
     expect(p.valuesOf('email')).toHaveLength(1);
+    // gwId and entityType are also accessible as attributes
+    expect(p.valuesOf('gwId')).toHaveLength(1);
+  });
+
+  it('handles raw provider records (no gwId/entityType) gracefully', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/results')) {
+          return Promise.resolve(ok({
+            queryId: 'qry_raw',
+            results: [
+              // Real external dataset record shape — no gwId, no entityType
+              { companyName: 'Acme Corp', country: 'US', totalShipments: 42, scrapedAt: '2026-01-01' },
+            ],
+          }));
+        }
+        return Promise.resolve(ok({
+          queryId: 'qry_raw', status: 'completed', tokensReserved: 5,
+          recordCount: 1, submittedAt: new Date().toISOString(),
+        }));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const query = await gw.queries.lookup('qry_raw');
+    const result = await query.wait();
+    if ('timedOut' in result) throw new Error('Unexpected timeout');
+
+    const profiles: unknown[] = [];
+    for await (const profile of result.profiles()) profiles.push(profile);
+
+    expect(profiles).toHaveLength(1);
+    const p = profiles[0] as { gwId: string | undefined; entityType: string; valuesOf: (k: string) => unknown[]; plain: () => Record<string,unknown> };
+    // graceful fallbacks for missing platform fields
+    expect(p.gwId).toBeUndefined();
+    expect(p.entityType).toBe('unknown');
+    // provider fields are fully accessible
+    expect(p.valuesOf('companyName')[0]).toEqual(expect.objectContaining({ value: 'Acme Corp' }));
+    expect(p.plain()['country']).toBe('US');
+    expect(p.plain()['totalShipments']).toBe(42);
+  });
+
+  it('resolves gwId and entityType from snake_case aliases', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/results')) {
+          return Promise.resolve(ok({
+            queryId: 'qry_alias',
+            results: [{ gw_id: 'gw:org:999', entity_type: 'organization', name: 'GW Corp' }],
+          }));
+        }
+        return Promise.resolve(ok({
+          queryId: 'qry_alias', status: 'completed', tokensReserved: 5,
+          recordCount: 1, submittedAt: new Date().toISOString(),
+        }));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const query = await gw.queries.lookup('qry_alias');
+    const result = await query.wait();
+    if ('timedOut' in result) throw new Error('Unexpected timeout');
+
+    const profiles: unknown[] = [];
+    for await (const profile of result.profiles()) profiles.push(profile);
+
+    const p = profiles[0] as { gwId: string | undefined; entityType: string };
+    expect(p.gwId).toBe('gw:org:999');
+    expect(p.entityType).toBe('organization');
   });
 });
 

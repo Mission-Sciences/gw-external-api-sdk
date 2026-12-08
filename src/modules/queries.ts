@@ -233,17 +233,39 @@ function apiStatusToSdk(apiStatus: string): QueryStatus {
   }
 }
 
-/** Normalize a raw record into a NormalizedProfile. */
+/** Normalize a raw record into a NormalizedProfile.
+ *
+ * External dataset records are raw provider payloads and rarely carry platform
+ * identity fields (`gwId`, `entityType`). This function tries common field name
+ * aliases so that records normalised by gw-datasets-api (which adds these fields)
+ * and raw provider records (which don't) are both handled gracefully.
+ *
+ * All non-underscore fields are surfaced in `attributes` so callers can access
+ * the full provider payload via `profile.plain()` regardless of whether the
+ * record contains platform identity fields.
+ */
 function recordToProfile(record: Record<string, unknown>): NormalizedProfile {
-  const gwId = typeof record['gwId'] === 'string' ? record['gwId'] : undefined;
-  const entityType = typeof record['entityType'] === 'string' ? record['entityType'] : 'unknown';
-  const sourceQuery = typeof record['_queryId'] === 'string' ? record['_queryId'] : '';
-  const sourceDataset = typeof record['_datasetId'] === 'string' ? record['_datasetId'] : '';
+  // Try common field-name aliases for platform-injected identity fields.
+  const gwId =
+    strField(record, 'gwId') ??
+    strField(record, 'gw_id') ??
+    strField(record, '_gwId');
 
-  // Convert flat record fields to AttributeValue arrays.
+  const entityType =
+    strField(record, 'entityType') ??
+    strField(record, 'entity_type') ??
+    strField(record, 'type') ??
+    'unknown';
+
+  const sourceQuery = strField(record, '_queryId') ?? '';
+  const sourceDataset = strField(record, '_datasetId') ?? '';
+
+  // Include ALL non-underscore fields in attributes, including identity fields
+  // when present, so callers can reach them via profile.valuesOf('gwId') etc.
+  // Underscore-prefixed keys (_queryId, _datasetId) are platform metadata and skipped.
   const attributes: Record<string, { value: unknown; sourceDataset: string; sourceQuery: string }[]> = {};
   for (const [key, value] of Object.entries(record)) {
-    if (key.startsWith('_') || key === 'gwId' || key === 'entityType') continue;
+    if (key.startsWith('_')) continue;
     attributes[key] = [{ value, sourceDataset, sourceQuery }];
   }
 
@@ -262,6 +284,10 @@ function recordToProfile(record: Record<string, unknown>): NormalizedProfile {
       return out;
     },
   };
+}
+
+function strField(record: Record<string, unknown>, key: string): string | undefined {
+  return typeof record[key] === 'string' ? (record[key] as string) : undefined;
 }
 
 function sleep(ms: number): Promise<void> {

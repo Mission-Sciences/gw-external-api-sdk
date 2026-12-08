@@ -16,7 +16,9 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "!eval",
+    "!.specify"
   ],
   "scripts": {
     "build": "npm run build:esm && npm run build:cjs && npm run build:types",
@@ -31,8 +33,9 @@
     "lint:md": "markdownlint-cli2 '**/*.md' '!node_modules/**' '!dist/**' '!.specify/**' '!.opencode/**' '!.claude/**'",
     "contract:generate": "openapi-typescript ../../gw-external-api/openapi.yaml -o src/generated/api.d.ts",
     "contract:check": "node scripts/contract-check.js",
-    "typecheck": "tsc --noEmit",
-    "validate": "npm run typecheck && npm run lint && npm test"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.eval.json --noEmit",
+    "validate": "npm run typecheck && npm run lint && npm test",
+    "eval": "tsx eval/harness.ts"
   },
   "keywords": [
     "general-wisdom",

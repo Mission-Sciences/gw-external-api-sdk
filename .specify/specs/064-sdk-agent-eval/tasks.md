@@ -21,9 +21,9 @@ domain: platform
 
 **Purpose**: Create the `eval/` directory tree, wire the npm script, and exclude the harness from the published package.
 
-- [ ] T001 Create `eval/lib/`, `eval/templates/` directory structure under repository root per plan.md §Project Structure
-- [ ] T002 Add `"eval": "tsx eval/harness.ts"` to `package.json` scripts section
-- [ ] T003 Add `"!eval"` and `"!.specify"` exclusion entries to `package.json` `files` array so the harness is not shipped with the published SDK
+- [X] T001 Create `eval/lib/`, `eval/templates/` directory structure under repository root per plan.md §Project Structure
+- [X] T002 Add `"eval": "tsx eval/harness.ts"` to `package.json` scripts section
+- [X] T003 Add `"!eval"` and `"!.specify"` exclusion entries to `package.json` `files` array so the harness is not shipped with the published SDK
 
 **Checkpoint**: `npm run eval -- --help` resolves `eval/harness.ts` without import errors (file can be empty placeholder).
 
@@ -33,22 +33,22 @@ domain: platform
 
 **Purpose**: Types and utilities that every other file imports. Must be complete before any user-story work begins.
 
-- [ ] T004 Implement `eval/lib/types.ts` with all types from data-model.md:
+- [X] T004 Implement `eval/lib/types.ts` with all types from data-model.md:
   - `EvalDimension` enum: `documentation_clarity | example_accuracy | error_message_quality | auth_flow | timeout_guidance | overall_ease_of_use`
   - `EvalFinding` interface: fields `index` (number, 1-based), `dimension` (EvalDimension), `rating` (1|2|3|4|5), `severity` ('high'|'medium'|'low'), `artefactRef` (string), `finding` (string), `recommendedChange` (string)
   - `SdkCallRecord` interface: fields `operationId` (string), `operationName` (string), `sanitisedParams` (string), `responseSummary` (string), `status` ('success'|'error'), optional `note` (string)
   - `EvalReport` interface: fields `runId` (UUID string), `timestamp` (ISO-8601 string), `sdkVersion` (string), `modelId` (string), `durationMs` (number), `agentCompleted` (boolean), `sdkCalls` (SdkCallRecord[]), `findings` (EvalFinding[]), optional `previousRunId` (string|null)
   - `DimensionDelta` interface: fields `dimension` (EvalDimension), `previousRating` (number), `currentRating` (number), `delta` (number)
-- [ ] T005 [P] Implement `eval/lib/credentials.ts` — retrieves e2e-test credentials from `gw-test-data` MCP server:
+- [X] T005 [P] Implement `eval/lib/credentials.ts` — retrieves e2e-test credentials from `gw-test-data` MCP server:
   - Export `async function getE2eCredentials(): Promise<{ clientId: string; clientSecret: string }>` 
   - Calls `tools["gw-test-data"].get_credentials({ role: "org_member", env: "ghostdog-dev" })` via execute block
   - Throws a descriptive error if credentials are missing or the MCP call fails
   - Never logs credential values; replaces them with `[REDACTED]` in any error messages
-- [ ] T006 [P] Create `eval/templates/starter.html` — the blank integrator starting page (FR-001):
+- [X] T006 [P] Create `eval/templates/starter.html` — the blank integrator starting page (FR-001):
   - Valid HTML5 boilerplate with `<title>GW External API SDK Integration</title>`
   - Empty `<body>` containing only `<!-- SDK OUTPUT GOES HERE -->`
   - No styles, no scripts, no SDK references — represents a fresh integrator project
-- [ ] T007 [P] Create `eval/templates/task-prompt.md` — the agent task template (FR-002):
+- [X] T007 [P] Create `eval/templates/task-prompt.md` — the agent task template (FR-002):
   - Section 1 — Context: "You are an external integrator who has just received access to the General Wisdom External API SDK. This is a fresh project with no SDK installed yet."
   - Section 2 — Permitted sources only: "Your ONLY permitted information sources are the two files listed below. Do NOT use web search, model memory, prior knowledge, or any other source." List `{{SDK_DOCS_PATH}}/AGENT_SETUP.md` and `{{SDK_DOCS_PATH}}/docs/getting-started/typescript-sdk.mdx`
   - Section 3 — Step-by-step task list covering all 7 operations from FR-005: install SDK, `gw.balance()`, `gw.subjects.identify()`, `gw.directions.forSubject()`, `gw.sources.search()`, `query.submit()` + `query.wait()`, `result.profiles()`
@@ -68,7 +68,7 @@ domain: platform
 
 ### Implementation
 
-- [ ] T008 [US1] Implement `eval/lib/runner.ts` — OpenCode subprocess management (FR-004):
+- [X] T008 [US1] Implement `eval/lib/runner.ts` — OpenCode subprocess management (FR-004):
   - Export `interface RunnerOptions { sdkDocsPath: string; outputHtmlPath: string; workDir: string; timeoutMs: number; env: Record<string, string>; }`
   - Export `async function runAgent(options: RunnerOptions): Promise<{ completed: boolean; durationMs: number }>`:
     1. Write `{"model":"amazon-bedrock/global.amazon.ergo-1.0"}` to `path.join(workDir, 'opencode.json')`
@@ -78,7 +78,7 @@ domain: platform
     5. Capture stdout/stderr to `workDir/agent.log`
     6. After `options.timeoutMs`, if still running: `childProcess.kill('SIGTERM')`, return `{ completed: false, durationMs: options.timeoutMs }`
     7. On natural exit: return `{ completed: true, durationMs: Date.now() - startTime }`
-- [ ] T009 [US1] Implement `eval/harness.ts` — main orchestrator entry point (FR-003, FR-004, FR-007):
+- [X] T009 [US1] Implement `eval/harness.ts` — main orchestrator entry point (FR-003, FR-004, FR-007):
   - Parse CLI args: `--output <dir>` (default `./eval-output`), `--timeout <seconds>` (default `1200`), `--dry-run`
   - On `--dry-run`: resolve paths, compose prompt, print it to stdout, exit 0
   - On real run:
@@ -104,20 +104,20 @@ domain: platform
 
 ### Implementation
 
-- [ ] T010 [US2] Implement HTML section parsing in `eval/lib/reporter.ts`:
+- [X] T010 [US2] Implement HTML section parsing in `eval/lib/reporter.ts`:
   - Export `function parseSdkCalls(html: string): SdkCallRecord[]` — uses regex or lightweight DOM parsing to extract all `<section id="op-*">` elements; maps `id`, `<h2>` text, `<pre class="request">`, `<pre class="response">`, `<p class="status">` into `SdkCallRecord`
   - Export `function parseFindings(html: string): EvalFinding[]` — extracts `<section id="critique">` content; parses the 6 expected dimension blocks into `EvalFinding[]`; assigns `index` sequentially; derives `severity` from rating (1–2 → high, 3 → medium, 4–5 → low)
   - Both functions return an empty array (not throw) when sections are absent, so partial output is handled gracefully
-- [ ] T011 [US2] Implement `eval-report.md` writing in `eval/lib/reporter.ts` (FR-007):
+- [X] T011 [US2] Implement `eval-report.md` writing in `eval/lib/reporter.ts` (FR-007):
   - Export `async function writeReport(report: EvalReport, outputDir: string): Promise<void>`:
     1. If `path.join(outputDir, 'eval-report.md')` exists, rename it to `eval-report-previous.md`
     2. Build the findings table with columns: `# | Dimension | Rating (1-5) | Severity | Artefact Reference | Finding | Recommended Change`
     3. Build a summary header block: runId, timestamp, SDK version, model ID, duration, agent completed flag
     4. Write the complete `eval-report.md`
-- [ ] T012 [US2] Implement previous-run comparison in `eval/lib/reporter.ts` (FR-008):
+- [X] T012 [US2] Implement previous-run comparison in `eval/lib/reporter.ts` (FR-008):
   - Export `function computeDeltas(current: EvalFinding[], previousMarkdown: string): DimensionDelta[]` — parses the previous `eval-report.md` findings table to extract prior ratings; computes `delta = currentRating - previousRating` per dimension
   - If `eval-report-previous.md` exists, call `computeDeltas`, append a "## Comparison with previous run" section to `eval-report.md` with a delta table (columns: Dimension, Previous, Current, Delta with ↑/↓/→ arrows)
-- [ ] T013 [US2] Wire reporter into `eval/harness.ts`:
+- [X] T013 [US2] Wire reporter into `eval/harness.ts`:
   - After copying `eval-output.html`, call `parseSdkCalls` and `parseFindings` on its content
   - Build an `EvalReport` object (using `crypto.randomUUID()` for `runId`, `package.json` version for `sdkVersion`, runner's `durationMs` and `agentCompleted`)
   - Call `writeReport(report, outputDir)`
@@ -131,11 +131,11 @@ domain: platform
 
 **Purpose**: TypeScript hygiene, security verification, documentation, and quickstart validation.
 
-- [ ] T014 [P] Create `eval/README.md` — brief usage guide linking to `.specify/specs/064-sdk-agent-eval/quickstart.md` for full validation instructions
-- [ ] T015 [P] Run `npm run typecheck` from repository root; fix all TypeScript errors introduced in `eval/` (zero errors required by constitution §Validation gate)
-- [ ] T016 [P] Run `npm run lint` from repository root; fix all lint errors in `eval/` (zero warnings required)
-- [ ] T017 Verify credential safety: add a post-run assertion in `eval/harness.ts` that reads `eval-output.html` and `eval-report.md` and throws if `process.env.GW_CLIENT_ID` or `process.env.GW_CLIENT_SECRET` values appear verbatim in either file
-- [ ] T018 Run the full quickstart.md validation against dev environment end-to-end: confirm all 7 HTML sections present, eval-report.md passes all checklist items from quickstart.md
+- [X] T014 [P] Create `eval/README.md` — brief usage guide linking to `.specify/specs/064-sdk-agent-eval/quickstart.md` for full validation instructions
+- [X] T015 [P] Run `npm run typecheck` from repository root; fix all TypeScript errors introduced in `eval/` (zero errors required by constitution §Validation gate)
+- [X] T016 [P] Run `npm run lint` from repository root; fix all lint errors in `eval/` (zero warnings required)
+- [X] T017 Verify credential safety: add a post-run assertion in `eval/harness.ts` that reads `eval-output.html` and `eval-report.md` and throws if `process.env.GW_CLIENT_ID` or `process.env.GW_CLIENT_SECRET` values appear verbatim in either file
+- [X] T018 Run the full quickstart.md validation against dev environment end-to-end: confirm all 7 HTML sections present, eval-report.md passes all checklist items from quickstart.md
 
 ---
 

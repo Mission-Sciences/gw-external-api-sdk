@@ -1,0 +1,193 @@
+#!/usr/bin/env tsx
+/**
+ * SDK Agent Evaluation Harness
+ *
+ * Launches an OpenCode agent (ergo-1.0 global) in a fresh temp directory,
+ * instructs it to implement the External API SDK using only the published
+ * documentation, and collects the resulting HTML + critique into an eval report.
+ *
+ * Usage:
+ *   npm run eval
+ *   npm run eval -- --output /tmp/my-eval --timeout 900
+ *   npm run eval -- --dry-run
+ */
+
+import { mkdirSync, mkdtempSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+import { getE2eCredentials } from './lib/credentials.js';
+import { runAgent } from './lib/runner.js';
+import { parseSdkCalls, parseFindings, writeReport } from './lib/reporter.js';
+import type { EvalReport } from './lib/types.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+// ---------------------------------------------------------------------------
+// CLI argument parsing
+// ---------------------------------------------------------------------------
+
+function parseArgs(argv: string[]): { outputDir: string; timeoutMs: number; dryRun: boolean } {
+  const args = argv.slice(2);
+  let outputDir = resolve('eval-output');
+  let timeoutMs = 1200 * 1000; // 20 min
+  let dryRun = false;
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--output' || arg === '-o') {
+      outputDir = resolve(args[++i] ?? 'eval-output');
+    } else if (arg === '--timeout') {
+      const secs = parseInt(args[++i] ?? '1200', 10);
+      timeoutMs = isNaN(secs) ? timeoutMs : secs * 1000;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--help' || arg === '-h') {
+      console.log(
+        'Usage: npm run eval [-- --output <dir>] [-- --timeout <seconds>] [-- --dry-run]',
+      );
+      process.exit(0);
+    }
+  }
+  return { outputDir, timeoutMs, dryRun };
+}
+
+// ---------------------------------------------------------------------------
+// Credential safety check
+// ---------------------------------------------------------------------------
+
+function assertNoCredentialsInFile(filePath: string, clientId: string, clientSecret: string): void {
+  if (!existsSync(filePath)) return;
+  const content = readFileSync(filePath, 'utf8');
+  if (content.includes(clientId) || content.includes(clientSecret)) {
+    throw new Error(
+      `SECURITY: Credential value found in ${filePath}. ` +
+        'The agent included a credential value in its output. Aborting.',
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Resolve SDK docs path
+// ---------------------------------------------------------------------------
+
+function resolveSdkDocsPath(): string {
+  // Walk up from eval/ to find the repository root (contains AGENT_SETUP.md).
+  let dir = __dirname;
+  for (let i = 0; i < 4; i++) {
+    if (existsSync(join(dir, 'AGENT_SETUP.md'))) return dir;
+    dir = dirname(dir);
+  }
+  return resolve(__dirname, '..');
+}
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+
+async function main(): Promise<void> {
+  const { outputDir, timeoutMs, dryRun } = parseArgs(process.argv);
+
+  const sdkDocsPath = resolveSdkDocsPath();
+  const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')) as { version: string };
+
+  if (dryRun) {
+    const { readFileSync: rf } = await import('node:fs');
+    const template = rf(join(__dirname, 'templates', 'task-prompt.md'), 'utf8');
+    const composed = template
+      .replaceAll('{{SDK_DOCS_PATH}}', sdkDocsPath)
+      .replaceAll('{{OUTPUT_HTML_PATH}}', '/tmp/dry-run/index.html');
+    console.log('=== DRY RUN — Agent task prompt ===\n');
+    console.log(composed);
+    console.log('\n=== END DRY RUN ===');
+    console.log(`\nSDK docs path: ${sdkDocsPath}`);
+    console.log(`Output dir:    ${outputDir}`);
+    console.log(`Timeout:       ${timeoutMs / 1000}s`);
+    return;
+  }
+
+  // 1. Retrieve credentials.
+  console.log('[harness] Retrieving e2e credentials…');
+  const { clientId, clientSecret } = await getE2eCredentials();
+
+  // 2. Create output and working directories.
+  mkdirSync(outputDir, { recursive: true });
+  const workDir = mkdtempSync(join(tmpdir(), 'gw-eval-'));
+  const outputHtmlPath = join(workDir, 'index.html');
+  const finalHtmlPath = join(outputDir, 'eval-output.html');
+
+  console.log(`[harness] Working directory: ${workDir}`);
+  console.log(`[harness] Output directory:  ${outputDir}`);
+  console.log(`[harness] SDK docs path:     ${sdkDocsPath}`);
+  console.log(`[harness] Timeout:           ${timeoutMs / 1000}s`);
+  console.log('[harness] Launching agent…');
+
+  // 3. Run the agent.
+  const runId = crypto.randomUUID();
+  const timestamp = new Date().toISOString();
+  const { completed, durationMs, agentLogPath } = await runAgent({
+    sdkDocsPath,
+    outputHtmlPath,
+    workDir,
+    timeoutMs,
+    env: { GW_CLIENT_ID: clientId, GW_CLIENT_SECRET: clientSecret },
+  });
+
+  console.log(
+    `[harness] Agent ${completed ? 'completed' : 'timed out'} in ${Math.round(durationMs / 1000)}s`,
+  );
+  console.log(`[harness] Agent log: ${agentLogPath}`);
+
+  // 4. Copy HTML output (even if partial).
+  if (existsSync(outputHtmlPath)) {
+    copyFileSync(outputHtmlPath, finalHtmlPath);
+    console.log(`[harness] HTML output: ${finalHtmlPath}`);
+  } else {
+    console.warn('[harness] No HTML output produced by agent.');
+  }
+
+  // 5. Parse HTML and build report.
+  const html = existsSync(finalHtmlPath) ? readFileSync(finalHtmlPath, 'utf8') : '';
+  const sdkCalls = parseSdkCalls(html);
+  const findings = parseFindings(html);
+
+  const report: EvalReport = {
+    runId,
+    timestamp,
+    sdkVersion: pkg.version,
+    modelId: 'amazon-bedrock/global.amazon.ergo-1.0',
+    durationMs,
+    agentCompleted: completed,
+    sdkCalls,
+    findings,
+  };
+
+  // 6. Write eval-report.md.
+  await writeReport(report, outputDir);
+  console.log(`[harness] Report: ${join(outputDir, 'eval-report.md')}`);
+
+  // 7. Credential safety assertion.
+  assertNoCredentialsInFile(finalHtmlPath, clientId, clientSecret);
+  assertNoCredentialsInFile(join(outputDir, 'eval-report.md'), clientId, clientSecret);
+
+  // 8. Clean up working directory on success.
+  if (completed) {
+    const { rmSync } = await import('node:fs');
+    rmSync(workDir, { recursive: true, force: true });
+  } else {
+    console.log(`[harness] Working directory preserved for debugging: ${workDir}`);
+  }
+
+  console.log(`\n[harness] Done. SDK calls recorded: ${sdkCalls.length}. Findings: ${findings.length}.`);
+  if (!completed) {
+    console.warn('[harness] WARNING: Agent did not complete within timeout.');
+    process.exitCode = 1;
+  }
+}
+
+main().catch((err) => {
+  console.error('[harness] Fatal error:', err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});

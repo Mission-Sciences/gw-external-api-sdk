@@ -70,7 +70,7 @@ function assertNoCredentialsInFile(filePath: string, clientId: string, clientSec
 }
 
 // ---------------------------------------------------------------------------
-// Resolve SDK docs path
+// Resolve SDK docs path and developer docs path
 // ---------------------------------------------------------------------------
 
 function resolveSdkDocsPath(): string {
@@ -83,6 +83,18 @@ function resolveSdkDocsPath(): string {
   return resolve(__dirname, '..');
 }
 
+function resolveDevDocsPath(sdkDocsPath: string): string {
+  // The developer docs repo (gw-developer-docs) is a sibling of the SDK repo
+  // in the GW project root.
+  const candidate = join(sdkDocsPath, '..', 'gw-developer-docs');
+  if (existsSync(join(candidate, 'docs', 'getting-started', 'typescript-sdk.mdx'))) {
+    return resolve(candidate);
+  }
+  // Fall back to the SDK root so the template still resolves (file will be missing
+  // but the agent will get an explicit "file not found" rather than a broken path).
+  return sdkDocsPath;
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -91,6 +103,7 @@ async function main(): Promise<void> {
   const { outputDir, timeoutMs, dryRun } = parseArgs(process.argv);
 
   const sdkDocsPath = resolveSdkDocsPath();
+  const devDocsPath = resolveDevDocsPath(sdkDocsPath);
   const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')) as { version: string };
 
   if (dryRun) {
@@ -102,8 +115,9 @@ async function main(): Promise<void> {
     console.log('=== DRY RUN — Agent task prompt ===\n');
     console.log(composed);
     console.log('\n=== END DRY RUN ===');
-    console.log(`\nSDK docs path: ${sdkDocsPath}`);
-    console.log(`Output dir:    ${outputDir}`);
+    console.log(`\nSDK docs path:  ${sdkDocsPath}`);
+    console.log(`Dev docs path:  ${devDocsPath}`);
+    console.log(`Output dir:     ${outputDir}`);
     console.log(`Timeout:       ${timeoutMs / 1000}s`);
     return;
   }
@@ -129,6 +143,7 @@ async function main(): Promise<void> {
   const timestamp = new Date().toISOString();
   const { completed, durationMs, agentLogPath } = await runAgent({
     sdkDocsPath,
+    devDocsPath,
     outputHtmlPath,
     workDir,
     timeoutMs,

@@ -12,7 +12,7 @@ Your **ONLY** permitted information sources are the two files listed below.
 Do **NOT** use web search, model memory, prior knowledge of the SDK, or any other source.
 
 1. `{{SDK_DOCS_PATH}}/AGENT_SETUP.md`
-2. `{{SDK_DOCS_PATH}}/docs/getting-started/typescript-sdk.mdx`
+2. `{{DEV_DOCS_PATH}}/docs/getting-started/typescript-sdk.mdx`
 
 Read both files completely before writing a single line of code.
 

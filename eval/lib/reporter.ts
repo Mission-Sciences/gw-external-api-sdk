@@ -128,8 +128,12 @@ export async function writeReport(report: EvalReport, outputDir: string): Promis
   // Rotate previous report.
   let previousMarkdown: string | null = null;
   if (existsSync(reportPath)) {
+    // Normal case: rotate existing current report to previous.
     previousMarkdown = readFileSync(reportPath, 'utf8');
     renameSync(reportPath, previousPath);
+  } else if (existsSync(previousPath)) {
+    // Comparison report was pre-staged as eval-report-previous.md directly.
+    previousMarkdown = readFileSync(previousPath, 'utf8');
   }
 
   const lines: string[] = [

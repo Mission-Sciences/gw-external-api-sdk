@@ -11,6 +11,7 @@ const TEMPLATE_DIR = join(__dirname, '..', 'templates');
 
 export interface RunnerOptions {
   sdkDocsPath: string;
+  devDocsPath: string;
   outputHtmlPath: string;
   workDir: string;
   timeoutMs: number;
@@ -24,7 +25,7 @@ export interface RunnerResult {
 }
 
 export async function runAgent(options: RunnerOptions): Promise<RunnerResult> {
-  const { sdkDocsPath, outputHtmlPath, workDir, timeoutMs, env } = options;
+  const { sdkDocsPath, devDocsPath, outputHtmlPath, workDir, timeoutMs, env } = options;
   const startTime = Date.now();
   const agentLogPath = join(workDir, 'agent.log');
 
@@ -41,6 +42,7 @@ export async function runAgent(options: RunnerOptions): Promise<RunnerResult> {
   const promptTemplate = readFileSync(join(TEMPLATE_DIR, 'task-prompt.md'), 'utf8');
   const prompt = promptTemplate
     .replaceAll('{{SDK_DOCS_PATH}}', sdkDocsPath)
+    .replaceAll('{{DEV_DOCS_PATH}}', devDocsPath)
     .replaceAll('{{OUTPUT_HTML_PATH}}', outputHtmlPath);
 
   return new Promise((resolve) => {

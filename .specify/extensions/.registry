@@ -60,37 +60,6 @@
       "registered_skills": [],
       "installed_at": "2026-12-04T15:03:27.690098+00:00"
     },
-    "gw": {
-      "version": "2.1.0",
-      "source": "local",
-      "manifest_hash": "sha256:8cd07f4074e4ce9b2f7ce1df2f6e346a6a390025ce1146cb326666641011534c",
-      "enabled": true,
-      "priority": 5,
-      "registered_commands": {
-        "opencode": [
-          "speckit.gw.impact",
-          "speckit.gw.split",
-          "speckit.gw.roadmap-sync",
-          "speckit.gw.jira-link",
-          "speckit.gw.bug-intake",
-          "speckit.gw.worktree-start",
-          "speckit.gw.publish",
-          "speckit.gw.cleanup"
-        ],
-        "claude": [
-          "speckit.gw.impact",
-          "speckit.gw.split",
-          "speckit.gw.roadmap-sync",
-          "speckit.gw.jira-link",
-          "speckit.gw.bug-intake",
-          "speckit.gw.worktree-start",
-          "speckit.gw.publish",
-          "speckit.gw.cleanup"
-        ]
-      },
-      "registered_skills": [],
-      "installed_at": "2026-12-04T15:03:28.079547+00:00"
-    },
     "roadmap": {
       "version": "0.1.1",
       "source": "local",
@@ -182,6 +151,37 @@
       },
       "registered_skills": [],
       "installed_at": "2026-12-04T15:05:55.417827+00:00"
+    },
+    "gw": {
+      "version": "2.1.2",
+      "source": "local",
+      "manifest_hash": "sha256:0d13af968ce86fad93bacd02d2f56500a4a17e7a6d55913ede7bf9b47937f1a2",
+      "enabled": true,
+      "priority": 5,
+      "registered_commands": {
+        "opencode": [
+          "speckit.gw.impact",
+          "speckit.gw.split",
+          "speckit.gw.roadmap-sync",
+          "speckit.gw.jira-link",
+          "speckit.gw.bug-intake",
+          "speckit.gw.worktree-start",
+          "speckit.gw.publish",
+          "speckit.gw.cleanup"
+        ],
+        "claude": [
+          "speckit.gw.impact",
+          "speckit.gw.split",
+          "speckit.gw.roadmap-sync",
+          "speckit.gw.jira-link",
+          "speckit.gw.bug-intake",
+          "speckit.gw.worktree-start",
+          "speckit.gw.publish",
+          "speckit.gw.cleanup"
+        ]
+      },
+      "registered_skills": [],
+      "installed_at": "2026-12-08T15:08:52.283616+00:00"
     }
   }
 }

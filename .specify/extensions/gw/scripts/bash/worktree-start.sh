@@ -78,4 +78,12 @@ else
   git worktree add -q -b "${branch}" "${dest}" "origin/${default}" >&2
   echo "worktree-start: created ${branch} from origin/${default} at ${dest}" >&2
 fi
+# Initialize submodules in the worktree (idempotent; no-op when none declared).
+# protocol.file.allow=always is required for worktrees: git re-clones from the
+# submodule URL rather than reusing the parent repo's .git/modules/ objects.
+# For SSH-URL submodules (the real case) this flag is a no-op.
+if [ -f "${dest}/.gitmodules" ]; then
+  git -C "${dest}" -c protocol.file.allow=always submodule update --init >&2 \
+    || die "submodule update --init failed in ${dest}"
+fi
 (cd "${dest}" && pwd -P)

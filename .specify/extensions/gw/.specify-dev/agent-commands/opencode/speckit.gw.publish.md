@@ -28,7 +28,7 @@ This workflow is implemented in the following gw-agents workflows:
 - `gw-add-feature.yml` - for new features
 - `gw-fix-bug.yml` - for bug fixes
 - `gw-refactor.yml` - for behavior-preserving refactors
-- `gw-epic.yml` - for multi-repo programs (parent-level PR + child orchestrations)
+- `gw-epic.yml` - for multi-repo programs (the parent-level PR is merged first, then the child orchestrations run)
 
 ## A0 Breaking Changes
 

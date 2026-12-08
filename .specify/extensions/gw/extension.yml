@@ -3,7 +3,7 @@ schema_version: "1.0"
 extension:
   id: gw
   name: "General Wisdom"
-  version: "2.1.0"
+  version: "2.1.2"
   description: "GW cross-repo coordination (affected repositories, program home in gw-docs, multi-repo split, program roadmap roll-up, Jira program hierarchy), bug-signal intake for the core bug extension, and the per-command worktree and publish lifecycle"
   author: General Wisdom
   repository: https://bitbucket.org/ghostdogbase/gw-agents

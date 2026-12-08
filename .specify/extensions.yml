@@ -71,15 +71,6 @@ hooks:
     prompt: Execute speckit.companion.before-step?
     description: Record the implement start
     condition: null
-  - extension: gw
-    command: speckit.gw.worktree-start
-    enabled: true
-    optional: false
-    priority: 1
-    prompt: Execute speckit.gw.worktree-start?
-    description: Start this command in its own worktree from a fresh origin default
-      branch
-    condition: null
   - extension: roadmap
     command: speckit.roadmap.brief
     enabled: true
@@ -88,6 +79,15 @@ hooks:
     prompt: Review the roadmap for this spec before implementing?
     description: Surface the roadmap's expectations (outcome, scope, governing decisions,
       dependencies) for the spec about to be built
+    condition: null
+  - extension: gw
+    command: speckit.gw.worktree-start
+    enabled: true
+    optional: false
+    priority: 1
+    prompt: Execute speckit.gw.worktree-start?
+    description: Start this command in its own worktree from a fresh origin default
+      branch
     condition: null
   after_specify:
   - extension: companion
@@ -161,6 +161,14 @@ hooks:
     prompt: Execute speckit.companion.after-tasks?
     description: Record the tasks finish
     condition: null
+  - extension: jira
+    command: speckit.jira.specstoissues
+    enabled: true
+    optional: true
+    priority: 10
+    prompt: Create Jira issues from tasks?
+    description: Automatically create Jira hierarchy after task generation
+    condition: null
   - extension: gw
     command: speckit.gw.split
     enabled: true
@@ -197,14 +205,6 @@ hooks:
     description: Sync default branch, remove worktree and delete local branch once
       the PR has merged (defers silently if PR is not yet merged)
     condition: null
-  - extension: jira
-    command: speckit.jira.specstoissues
-    enabled: true
-    optional: true
-    priority: 10
-    prompt: Create Jira issues from tasks?
-    description: Automatically create Jira hierarchy after task generation
-    condition: null
   after_implement:
   - extension: companion
     command: speckit.companion.after-implement
@@ -213,6 +213,15 @@ hooks:
     priority: 10
     prompt: Execute speckit.companion.after-implement?
     description: Sync implement progress from tasks.md
+    condition: null
+  - extension: roadmap
+    command: speckit.roadmap.debrief
+    enabled: true
+    optional: true
+    priority: 10
+    prompt: Check the implementation against the roadmap?
+    description: Verify the implemented spec matches its roadmap entry's outcome and
+      scope
     condition: null
   - extension: gw
     command: speckit.gw.roadmap-sync
@@ -240,15 +249,6 @@ hooks:
     prompt: Execute speckit.gw.cleanup?
     description: Sync default branch, remove worktree and delete local branch once
       the PR has merged (defers silently if PR is not yet merged)
-    condition: null
-  - extension: roadmap
-    command: speckit.roadmap.debrief
-    enabled: true
-    optional: true
-    priority: 10
-    prompt: Check the implementation against the roadmap?
-    description: Verify the implemented spec matches its roadmap entry's outcome and
-      scope
     condition: null
   before_converge:
   - extension: companion
@@ -400,17 +400,17 @@ hooks:
     description: Sync default branch, remove worktree and delete local branch once
       the PR has merged (defers silently if PR is not yet merged)
     condition: null
-  before_constitution:
-  - extension: gw
-    command: speckit.gw.worktree-start
-    enabled: true
-    optional: false
-    priority: 1
-    prompt: Execute speckit.gw.worktree-start?
-    description: Start this command in its own worktree from a fresh origin default
-      branch
-    condition: null
   after_constitution:
+  - extension: roadmap
+    command: speckit.roadmap.write
+    enabled: true
+    optional: true
+    priority: 10
+    prompt: Draft or update the spec roadmap now? (captures spec-specific decisions
+      and future-spec intent from the constitution discussion)
+    description: Capture a durable roadmap so constitution-phase decisions and not-yet-written-spec
+      intent are not lost
+    condition: null
   - extension: gw
     command: speckit.gw.publish
     enabled: true
@@ -429,15 +429,15 @@ hooks:
     description: Sync default branch, remove worktree and delete local branch once
       the PR has merged (defers silently if PR is not yet merged)
     condition: null
-  - extension: roadmap
-    command: speckit.roadmap.write
+  before_constitution:
+  - extension: gw
+    command: speckit.gw.worktree-start
     enabled: true
-    optional: true
-    priority: 10
-    prompt: Draft or update the spec roadmap now? (captures spec-specific decisions
-      and future-spec intent from the constitution discussion)
-    description: Capture a durable roadmap so constitution-phase decisions and not-yet-written-spec
-      intent are not lost
+    optional: false
+    priority: 1
+    prompt: Execute speckit.gw.worktree-start?
+    description: Start this command in its own worktree from a fresh origin default
+      branch
     condition: null
   before_clarify:
   - extension: gw

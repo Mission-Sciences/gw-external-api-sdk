@@ -53,4 +53,4 @@ Optional: the program Objective's Jira key (for example `GW-1234`) when it alrea
 
 ## Completion
 
-Report the children in run order with their worktrees and spec paths, and tell the user to commit the program dir and roadmap entry in the gw-docs worktree, then run the `gw-epic` workflow (or `gw-add-feature` in each child worktree, in this order).
+Report the children in run order with their worktrees and spec paths, and tell the user to commit the program dir and roadmap entry in the gw-docs worktree, then run the `gw-epic` workflow. The parent specs are published and merged before the children run: `gw-epic` does this after its children gate. When the children are started by hand instead, push the gw-docs branch and merge its PR first, then run `gw-add-feature` in each child worktree, in this order. Acceptance evidence and the delivered roadmap status land afterwards as a second gw-docs change from a fresh worktree.

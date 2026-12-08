@@ -12,7 +12,7 @@ import type { DirectionStep, DirectionOption } from '../types/direction.js';
 import type { Query } from '../types/query.js';
 import type { components } from '../generated/api.js';
 import type { QueriesModuleImpl } from './queries.js';
-import { SpendingLimitError } from '../errors/index.js';
+import { SpendingLimitError, NoReadyOptionsError } from '../errors/index.js';
 
 type DirectionsResponse = components['schemas']['DirectionsResponse'];
 type DirectionsRequest = components['schemas']['DirectionsRequest'];
@@ -22,10 +22,14 @@ export interface DirectionsModule {
   /**
    * Retrieve direction options for a resolved subject.
    * The subject must have a `canonicalId` attribute from `subjects.identify()`.
+   *
+   * @param options.throwIfNoneReady - When `true`, throws `NoReadyOptionsError` if every
+   *   binding returned has at least one missing required input (i.e. none are ready to submit).
+   *   Defaults to `false` so existing callers that handle `undefined` are unaffected.
    */
   forSubject(
     subject: Subject,
-    options?: { attributes?: string[] },
+    options?: { attributes?: string[]; throwIfNoneReady?: boolean },
   ): Promise<DirectionStep[]>;
 
   /**
@@ -52,7 +56,7 @@ export class DirectionsModuleImpl implements DirectionsModule {
 
   async forSubject(
     subject: Subject,
-    options?: { attributes?: string[] },
+    options?: { attributes?: string[]; throwIfNoneReady?: boolean },
   ): Promise<DirectionStep[]> {
     const canonicalId = subject.attributes['canonicalId'] as string | undefined;
     if (!canonicalId) {
@@ -80,7 +84,18 @@ export class DirectionsModuleImpl implements DirectionsModule {
       body: reqBody,
     });
 
-    return this.responseToSteps(resp, subject);
+    const steps = this.responseToSteps(resp, subject);
+
+    if (options?.throwIfNoneReady) {
+      const allOptions = steps.flatMap((s) => s.options);
+      const hasReady = allOptions.some((o) => o.ready);
+      if (!hasReady) {
+        const missing = [...new Set(allOptions.flatMap((o) => o.missingInputs))];
+        throw new NoReadyOptionsError(steps.length, allOptions.length, missing);
+      }
+    }
+
+    return steps;
   }
 
   async forEntityType(entityType: string): Promise<DirectionStep[]> {
@@ -141,6 +156,10 @@ export class DirectionsModuleImpl implements DirectionsModule {
     // Resolve parameter template using subject attributes.
     const inputs = resolveTemplate(binding.paramTemplate ?? {}, subject);
 
+    // Resolve operationId: top-level field takes precedence; fall back to
+    // binding.endpoint.operationId which is how the live API populates it.
+    const operationId = binding.operationId ?? binding.endpoint?.operationId;
+
     // Detect unresolved placeholders → missingInputs
     const unresolved = new Set<string>();
     for (const v of Object.values(inputs)) {
@@ -151,7 +170,7 @@ export class DirectionsModuleImpl implements DirectionsModule {
       }
     }
     if (!binding.datasetId) unresolved.add('datasetId');
-    if (!binding.operationId) unresolved.add('operationId');
+    if (!operationId) unresolved.add('operationId');
     const missingInputs = [...unresolved];
     const ready = missingInputs.length === 0;
 
@@ -163,7 +182,7 @@ export class DirectionsModuleImpl implements DirectionsModule {
       missingInputs,
       inputs,
       async estimate(): Promise<{ estimatedTokens: number; reservedTokens: number }> {
-        if (!binding.datasetId || !binding.operationId) {
+        if (!binding.datasetId || !operationId) {
           return { estimatedTokens: 0, reservedTokens: 0 };
         }
         const resp = await http.request<{ estimatedTokens: number; maxRecords?: number }>(
@@ -171,7 +190,7 @@ export class DirectionsModuleImpl implements DirectionsModule {
           `/v1/datasets/${binding.datasetId}/queries/estimate`,
           {
             body: {
-              operationId: binding.operationId,
+              operationId,
               parameters: inputs,
               maxRecords: binding.maxRecords,
             },
@@ -202,7 +221,7 @@ export class DirectionsModuleImpl implements DirectionsModule {
         return getQueries().submit(
           {
             datasetId: binding.datasetId!,
-            operationId: binding.operationId!,
+            operationId: operationId!,
             parameters: inputs,
             maxRecords: binding.maxRecords,
           },

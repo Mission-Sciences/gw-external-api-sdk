@@ -792,6 +792,197 @@ describe('directions resolveTemplate', () => {
     expect(opt.missingInputs).toContain('unknownVar');
     expect(opt.ready).toBe(false);
   });
+
+  // ---- Reproducer: Bug 1 — operationId only in binding.endpoint.operationId ----
+  it('reads operationId from binding.endpoint when top-level operationId is absent (reproducer)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/directions')) {
+          return Promise.resolve(ok({
+            directionTemplate: {
+              predicateBindings: [
+                {
+                  predicate: 'HAS_EMAIL',
+                  bindings: [
+                    {
+                      datasetId: 'd1e2f3a4-b5c6-7890-abcd-ef1234567890',
+                      // No top-level operationId — matches the live API shape
+                      endpoint: {
+                        path: '/v1/person/search',
+                        method: 'POST',
+                        operationId: 'search_by_name',
+                      },
+                      paramTemplate: { name: '{{subjectName}}' },
+                      rank: 0,
+                    },
+                  ],
+                },
+              ],
+            },
+          }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const subject = {
+      entityType: 'person',
+      attributes: { name: 'Alice', canonicalId: 'gw:person:alice' },
+      related: [],
+    };
+    const steps = await gw.directions.forSubject(subject);
+
+    expect(steps).toHaveLength(1);
+    const opt = steps[0]!.options[0]!;
+    // Before the fix: ready was false because binding.operationId is absent.
+    // After the fix: binding.endpoint.operationId is used → ready is true.
+    expect(opt.ready).toBe(true);
+    expect(opt.missingInputs).toHaveLength(0);
+  });
+
+  // ---- Reproducer: Bug 1 — top-level operationId still takes precedence ----
+  it('prefers top-level operationId over endpoint.operationId when both are present', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/directions')) {
+          return Promise.resolve(ok({
+            directionTemplate: {
+              predicateBindings: [
+                {
+                  predicate: 'HAS_PHONE',
+                  bindings: [
+                    {
+                      datasetId: 'ds-phone',
+                      operationId: 'top_level_op',
+                      endpoint: {
+                        path: '/v1/phone',
+                        method: 'POST',
+                        operationId: 'endpoint_op',
+                      },
+                      rank: 0,
+                    },
+                  ],
+                },
+              ],
+            },
+          }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const subject = {
+      entityType: 'person',
+      attributes: { name: 'Carol', canonicalId: 'gw:person:carol' },
+      related: [],
+    };
+    const steps = await gw.directions.forSubject(subject);
+    const opt = steps[0]!.options[0]!;
+    expect(opt.ready).toBe(true);
+  });
+
+  // ---- Reproducer: Bug 2 — NoReadyOptionsError thrown when throwIfNoneReady: true ----
+  it('throws NoReadyOptionsError when throwIfNoneReady is true and no binding is ready', async () => {
+    const { NoReadyOptionsError } = await import('../src/errors/index.js');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/directions')) {
+          return Promise.resolve(ok({
+            directionTemplate: {
+              predicateBindings: [
+                {
+                  predicate: 'HAS_EMAIL',
+                  bindings: [
+                    {
+                      // Missing both datasetId and operationId — nothing is ready
+                      paramTemplate: {},
+                      rank: 0,
+                    },
+                  ],
+                },
+                {
+                  predicate: 'HAS_EMPLOYER',
+                  bindings: [
+                    {
+                      datasetId: 'ds-emp',
+                      // No operationId anywhere — not ready
+                      paramTemplate: {},
+                      rank: 0,
+                    },
+                  ],
+                },
+              ],
+            },
+          }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const subject = {
+      entityType: 'person',
+      attributes: { name: 'Dave', canonicalId: 'gw:person:dave' },
+      related: [],
+    };
+
+    const err = await gw.directions.forSubject(subject, { throwIfNoneReady: true })
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(NoReadyOptionsError);
+    const nre = err as InstanceType<typeof NoReadyOptionsError>;
+    expect(nre.predicateCount).toBe(2);
+    expect(nre.bindingCount).toBe(2);
+    expect(nre.missingInputs).toContain('operationId');
+    expect(nre.code).toBe('NO_READY_OPTIONS');
+  });
+
+  it('does NOT throw when throwIfNoneReady is false (default) even if nothing is ready', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/directions')) {
+          return Promise.resolve(ok({
+            directionTemplate: {
+              predicateBindings: [
+                {
+                  predicate: 'HAS_EMAIL',
+                  bindings: [{ paramTemplate: {}, rank: 0 }],
+                },
+              ],
+            },
+          }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const subject = {
+      entityType: 'person',
+      attributes: { name: 'Eve', canonicalId: 'gw:person:eve' },
+      related: [],
+    };
+
+    // Default (throwIfNoneReady omitted) — should return steps without throwing
+    const steps = await gw.directions.forSubject(subject);
+    expect(steps).toHaveLength(1);
+    expect(steps[0]!.options[0]!.ready).toBe(false);
+  });
 });
 
 describe('taxonomy.listEntityTypes', () => {

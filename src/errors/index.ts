@@ -83,3 +83,32 @@ export class NetworkError extends GwError {
 
 /** 5xx or unexpected error after retries. */
 export class ApiError extends GwError {}
+
+/**
+ * Thrown (opt-in) when `forSubject()` returns directions but none of the bindings
+ * are ready to submit — every binding has at least one missing required input.
+ *
+ * Pass `{ throwIfNoneReady: true }` to `forSubject()` to enable.
+ */
+export class NoReadyOptionsError extends GwError {
+  /** Number of predicates returned by the directions API. */
+  readonly predicateCount: number;
+  /** Total number of bindings across all predicates. */
+  readonly bindingCount: number;
+  /** Deduplicated list of all missing input names across every binding. */
+  readonly missingInputs: string[];
+
+  constructor(predicateCount: number, bindingCount: number, missingInputs: string[]) {
+    const summary = missingInputs.length ? ` Missing inputs: ${missingInputs.join(', ')}.` : '';
+    super(
+      `No dataset bindings are ready to submit. ` +
+        `${predicateCount} predicates returned ${bindingCount} bindings, all with missing required inputs.` +
+        summary,
+      'NO_READY_OPTIONS',
+      0,
+    );
+    this.predicateCount = predicateCount;
+    this.bindingCount = bindingCount;
+    this.missingInputs = missingInputs;
+  }
+}

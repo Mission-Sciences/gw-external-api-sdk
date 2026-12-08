@@ -1,0 +1,131 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "eval-report",
+  "title": "EvalReport",
+  "description": "Machine-readable output of one SDK agent evaluation harness run.",
+  "type": "object",
+  "required": ["runId", "timestamp", "sdkVersion", "modelId", "durationMs", "sdkCalls", "findings", "agentCompleted"],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID for this run."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 start time of the harness run."
+    },
+    "sdkVersion": {
+      "type": "string",
+      "description": "Value of package.json version at run time (e.g. '0.1.3')."
+    },
+    "modelId": {
+      "type": "string",
+      "description": "OpenCode model ID used for the agent session.",
+      "example": "amazon-bedrock/global.amazon.ergo-1.0"
+    },
+    "durationMs": {
+      "type": "number",
+      "description": "Wall-clock milliseconds from agent start to agent completion (or timeout)."
+    },
+    "agentCompleted": {
+      "type": "boolean",
+      "description": "True when the agent finished within the configured timeout."
+    },
+    "previousRunId": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "Run ID of the previous eval-report used for comparison. Null on first run."
+    },
+    "sdkCalls": {
+      "type": "array",
+      "description": "One entry per SDK operation the agent performed.",
+      "items": { "$ref": "#/definitions/SdkCallRecord" },
+      "minItems": 0
+    },
+    "findings": {
+      "type": "array",
+      "description": "One EvalFinding per evaluation dimension.",
+      "items": { "$ref": "#/definitions/EvalFinding" },
+      "minItems": 0
+    }
+  },
+  "definitions": {
+    "SdkCallRecord": {
+      "type": "object",
+      "required": ["operationId", "operationName", "sanitisedParams", "responseSummary", "status"],
+      "properties": {
+        "operationId": {
+          "type": "string",
+          "description": "HTML section id attribute, e.g. 'op-balance'."
+        },
+        "operationName": {
+          "type": "string",
+          "description": "Human-readable label, e.g. 'gw.balance()'."
+        },
+        "sanitisedParams": {
+          "type": "string",
+          "description": "Request parameters with credentials replaced by [REDACTED]."
+        },
+        "responseSummary": {
+          "type": "string",
+          "description": "Truncated response body or error message."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["success", "error"]
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional short agent commentary on this call."
+        }
+      }
+    },
+    "EvalFinding": {
+      "type": "object",
+      "required": ["index", "dimension", "rating", "severity", "artefactRef", "finding", "recommendedChange"],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Sequential row number (1-based)."
+        },
+        "dimension": {
+          "type": "string",
+          "enum": [
+            "documentation_clarity",
+            "example_accuracy",
+            "error_message_quality",
+            "auth_flow",
+            "timeout_guidance",
+            "overall_ease_of_use"
+          ]
+        },
+        "rating": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "Agent-assigned score. 5 = excellent."
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "Impact of the finding on integrator success."
+        },
+        "artefactRef": {
+          "type": "string",
+          "description": "Specific file and section being cited, e.g. 'AGENT_SETUP.md §Notes'."
+        },
+        "finding": {
+          "type": "string",
+          "description": "Concise description of what the agent observed."
+        },
+        "recommendedChange": {
+          "type": "string",
+          "description": "Specific, actionable improvement recommendation."
+        }
+      }
+    }
+  }
+}

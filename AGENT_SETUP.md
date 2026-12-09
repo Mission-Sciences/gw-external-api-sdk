@@ -25,7 +25,7 @@ Use a backend proxy to surface data to a frontend.
 
 ## Instantiate (TypeScript / Node)
 
-import { GeneralWisdom } from '@mission_sciences/external-sdk';
+import { GeneralWisdom, NotFoundError } from '@mission_sciences/external-sdk';
 
 const gw = new GeneralWisdom({
   clientId: process.env.GW_CLIENT_ID!,
@@ -47,17 +47,25 @@ const steps = await gw.directions.forSubject(entities[0]);
 // steps[].attribute  — predicate name (e.g. HAS_EMAIL, HAS_EMPLOYER)
 // steps[].options    — dataset bindings that can satisfy this predicate
 
-// 3. Find a ready option and check cost before submitting
-const option = steps.flatMap(s => s.options).find(o => o.ready);
-if (!option) throw new Error('No datasets available for this entity');
+// 3. Find a ready option, skip any that return dataset_not_found
+let query;
+for (const option of steps.flatMap(s => s.options)) {
+  if (!option.ready) continue;
+  try {
+    const { estimatedTokens } = await option.estimate();
+    console.log(`Estimated cost: ${estimatedTokens} tokens`);
+    query = await option.submit();
+    break;
+  } catch (err) {
+    if (err instanceof NotFoundError && err.code === 'dataset_not_found') {
+      continue; // This dataset is not externally queryable — advance to the next
+    }
+    throw err;
+  }
+}
+if (!query) throw new Error('No dataset was queryable for this subject');
 
-const { estimatedTokens } = await option.estimate();
-console.log(`Estimated cost: ${estimatedTokens} tokens`);
-
-// 4. Submit the query (async — returns immediately with a query ID)
-const query = await option.submit();
-// or with a client-side budget guard:
-// const query = await option.submit({ budget: { perQuery: 200 } });
+// 4. Submit has already fired inside the loop — query is the result
 
 // 5. Poll until terminal (default timeout: 30 min)
 const result = await query.wait();
@@ -164,6 +172,25 @@ try {
     console.error(err.requirement); // what grant is needed
   }
 }
+
+## Recovering from dataset_not_found
+
+When option.submit() throws NotFoundError with code === 'dataset_not_found', the dataset
+is not externally queryable in the current environment. Advance to the next ready binding
+and do not treat this as a terminal failure:
+
+for (const option of steps.flatMap(s => s.options)) {
+  if (!option.ready) continue;
+  try {
+    return await option.submit();
+  } catch (err) {
+    if (err instanceof NotFoundError && err.code === 'dataset_not_found') {
+      continue;
+    }
+    throw err;
+  }
+}
+throw new Error('No dataset was queryable');
 
 ## Configuration reference
 

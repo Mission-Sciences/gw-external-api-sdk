@@ -153,8 +153,6 @@ eval-task: &eval-task
   params:
     OIDC_ROLE_ARN: ((oidc-role-arn-dev))
     AWS_REGION: us-east-1
-    GW_CLIENT_ID: ((eval-client-id))
-    GW_CLIENT_SECRET: ((eval-client-secret))
   run:
     path: sh
     args:
@@ -166,6 +164,16 @@ eval-task: &eval-task
       set -x
 
       cd gw-external-api-sdk-built
+
+      # Fetch External API e2e-test service account credentials from SSM.
+      SERVICE_ACCOUNTS=$(aws ssm get-parameter \
+        --name "/gw/dev/external-api/service-accounts" \
+        --query "Parameter.Value" --output text --region "$AWS_REGION")
+      export GW_CLIENT_ID=$(echo "$SERVICE_ACCOUNTS" | python3 -c "import sys,json; d=json.load(sys.stdin); print(list(d.keys())[0])")
+      export GW_CLIENT_SECRET=$(aws ssm get-parameter \
+        --name "/gw/dev/external-api/service-accounts/e2e-test/client-secret" \
+        --with-decryption \
+        --query "Parameter.Value" --output text --region "$AWS_REGION")
 
       # Authenticate npm with CodeArtifact so the agent can install the SDK inside the eval sandbox.
       aws codeartifact login --tool npm \

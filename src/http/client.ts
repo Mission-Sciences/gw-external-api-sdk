@@ -267,6 +267,13 @@ export class HttpClient {
           : [];
         throw new ValidationError(safeMessage, code, 400, fields, requestId ?? undefined);
       }
+      case 422: {
+        // Input validation failed — forwarded from gw-datasets-api as 422 validation_failed.
+        const fields = Array.isArray(body['errors'])
+          ? (body['errors'] as Array<{ field: string; code: string; message: string }>)
+          : [];
+        throw new ValidationError(safeMessage, code, 422, fields, requestId ?? undefined);
+      }
       case 401:
         throw new AuthError(safeMessage, code, 401, requestId ?? undefined);
       case 402:

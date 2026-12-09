@@ -337,7 +337,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List direction templates for an entity type (no identity required)
+         * @description Returns the direction templates available for an entity type, describing which datasets cover each predicate and how to call them. Unlike POST /v1/directions, no canonical entity identity is required — this endpoint shows what sources cover an entity type in general. FR-024 (program 062).
+         *
+         *     Requires the ext/datasets.read scope.
+         */
+        get: operations["listDirectionsByEntityType"];
         put?: never;
         /**
          * Get hydrated DirectionTemplate for an identified entity
@@ -641,6 +647,16 @@ export interface components {
              * @enum {string}
              */
             credentialMode?: "none" | "platform" | "byoc";
+            /**
+             * @description Upstream provider type (e.g. "apify", "openapi").
+             * @example apify
+             */
+            providerName?: string;
+            /**
+             * @description Provider-internal dataset identifier (e.g. Apify actor handle).
+             * @example petr_cermak/email-extractor
+             */
+            actorId?: string;
         };
         /** @description Full detail for a single dataset. */
         DatasetDetail: {
@@ -698,6 +714,18 @@ export interface components {
              */
             operationId: string;
             description?: string;
+            /** @description MDI-derived description of each operation input field. */
+            inputs?: components["schemas"]["OperationInput"][];
+            /** @description Mapping from response fields to canonical predicate attributes. */
+            responseMappings?: components["schemas"]["ResponseFieldMapping"][];
+            /** @description True when every input's role and kind are known. */
+            complete?: boolean;
+            /** @description Aspects of the operation description that are not yet recorded. */
+            unknownParts?: string[];
+            /** @description How the source signals an error row in results. */
+            errorRowFormat?: string;
+            /** @description Maximum records per query; absent means no platform limit. */
+            recordLimit?: number;
         };
         /** @description Paginated list of datasets visible to the Organization. */
         DatasetListResponse: {
@@ -765,6 +793,64 @@ export interface components {
                 recordsPerToken?: number;
                 tokensPerNRecords?: number;
             };
+        };
+        /** @description MDI-derived description of one input field for a dataset endpoint operation. */
+        OperationInput: {
+            /**
+             * @description Field name.
+             * @example companyName
+             */
+            name: string;
+            /**
+             * @description Data type of the field.
+             * @example string
+             */
+            type?: string;
+            /** @description Whether the field is required for the operation. */
+            required: boolean;
+            /**
+             * @description Semantic role of the field (e.g. query, filter).
+             * @example query
+             */
+            role?: string;
+            /**
+             * @description Expected entity kind for entity-typed fields.
+             * @example Organization
+             */
+            expectedKind?: string;
+            /** @description Human-readable description of the field. */
+            description?: string;
+            /** @description Default value when the field is omitted. */
+            default?: unknown;
+            /** @description Example value. */
+            example?: unknown;
+            /** @description Minimum string length. */
+            minLength?: number;
+            /** @description Maximum string length. */
+            maxLength?: number;
+            /** @description Allowed values. */
+            enum?: unknown[];
+        };
+        /** @description Maps a response field to a canonical predicate attribute. */
+        ResponseFieldMapping: {
+            /**
+             * @description Field name in the dataset response.
+             * @example company_name
+             */
+            responseField: string;
+            /**
+             * @description Canonical predicate attribute name.
+             * @example name
+             */
+            attribute: string;
+        };
+        ValidationFailedProblem: components["schemas"]["Problem"] & {
+            errors?: {
+                field: string;
+                /** @enum {string} */
+                code: "unknown_field" | "missing_required" | "wrong_type" | "out_of_range" | "value_not_allowed" | "unverified_field";
+                message: string;
+            }[];
         };
         /** @description Request body for POST /v1/queries. Submits an async dataset query. The `Idempotency-Key` header is also required (see header parameter). */
         QueryRequest: {
@@ -901,6 +987,8 @@ export interface components {
             results: {
                 [key: string]: unknown;
             }[];
+            /** @description Opaque pagination cursor; absent when all results have been returned. When present, repeat GET /v1/queries/{queryId}/results?cursor={nextCursor} to fetch the next page. */
+            nextCursor?: string;
         };
         /** @description Optional request body for POST /v1/queries/{queryId}/export. */
         QueryExportRequest: {
@@ -932,6 +1020,22 @@ export interface components {
              * @example 2026-09-15T13:00:00Z
              */
             expiresAt: string;
+        };
+        /** @description Direction templates available for the requested entity type. Each template describes which datasets cover the entity type and how to call them. Returned by GET /v1/directions?entityType= (FR-024, program 062). */
+        DirectionsByEntityTypeResponse: {
+            directionTemplate: components["schemas"]["HydratedDirectionTemplate"];
+            /**
+             * @description Predicates recommended for this entity type that no available dataset covers. Empty when every predicate has at least one binding.
+             * @example [
+             *       "HAS_GPG_FINGERPRINT"
+             *     ]
+             */
+            uncoveredPredicates?: string[];
+            /**
+             * @description The git-sha from gw-taxonomy-api for the template that was served. Omitted when empty.
+             * @example abc1234
+             */
+            taxonomyCompileVersion?: string;
         };
         /** @description Request for the hydrated DirectionTemplate for a single identified entity. The entity must have been resolved by gw-platform-datasets (POST /v1/entities/identify) to produce a canonical ID. */
         DirectionsRequest: {
@@ -1759,6 +1863,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Input validation failed. Stable code: `validation_failed`. The `errors` array contains one entry per invalid field. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationFailedProblem"];
+                };
+            };
             /** @description Terms of service must be accepted before this dataset can be queried. Stable code: `terms_acceptance_required`. */
             428: {
                 headers: {
@@ -1837,6 +1950,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Input validation failed. Stable code: `validation_failed`. The `errors` array contains one entry per invalid field. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationFailedProblem"];
+                };
+            };
             /** @description Terms of service not accepted. Stable code: `terms_acceptance_required`. */
             428: {
                 headers: {
@@ -1897,7 +2019,10 @@ export interface operations {
     };
     getQueryResults: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opaque cursor from a previous results response. When supplied, returns the next page of results. */
+                cursor?: string;
+            };
             header?: never;
             path: {
                 /** @description Query ID returned by POST /v1/queries. */
@@ -2004,6 +2129,45 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listDirectionsByEntityType: {
+        parameters: {
+            query: {
+                /**
+                 * @description The entity type to retrieve direction templates for (e.g. `person`, `organization`).
+                 * @example person
+                 */
+                entityType: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Direction templates for the requested entity type */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectionsByEntityTypeResponse"];
+                };
+            };
+            /** @description Missing or invalid entityType query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

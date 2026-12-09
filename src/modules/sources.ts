@@ -6,7 +6,7 @@
  */
 
 import type { HttpClient } from '../http/client.js';
-import type { SourceOperation } from '../types/source.js';
+import type { SourceOperation, OperationInputField, ResponseFieldMapping } from '../types/source.js';
 import type { components } from '../generated/api.js';
 
 type DatasetSummary = components['schemas']['DatasetSummary'];
@@ -84,6 +84,8 @@ function summaryToOperation(ds: DatasetSummary): SourceOperation {
     credentialMode: ds.credentialMode ?? 'none',
     enabledEndpoints: [],
     maxRecordsPerQuery: undefined,
+    providerName: ds.providerName,
+    actorId: ds.actorId,
   };
 }
 
@@ -100,6 +102,12 @@ function detailToOperation(ds: DatasetDetail): SourceOperation {
     enabledEndpoints: (ds.enabledEndpoints ?? []).map((ep) => ({
       operationId: ep.operationId,
       description: ep.description,
+      inputs: ep.inputs as OperationInputField[] | undefined,
+      responseMappings: ep.responseMappings as ResponseFieldMapping[] | undefined,
+      complete: ep.complete,
+      unknownParts: ep.unknownParts,
+      errorRowFormat: ep.errorRowFormat,
+      recordLimit: ep.recordLimit,
     })),
     maxRecordsPerQuery: ds.maxRecordsPerQuery,
   };

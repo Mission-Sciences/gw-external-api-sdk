@@ -29,7 +29,7 @@ specified in the Output section.
 3. **Identify an entity** — call `gw.subjects.identify("Elon Musk, CEO of Tesla")` with default options and display the top result.
 4. **Get directions** — call `gw.directions.forSubject(entity)` on the entity returned from step 3 and display the predicate/binding summary.
 5. **Browse sources** — call `gw.sources.search({ entityType: "person" })` and display the first three results (name, status, credentialMode).
-6. **Submit and wait for a query** — pick the first `ready: true` option from step 4, call `.submit()`, then `.wait()`. Display the query ID, final status, and record count.
+6. **Submit and wait for a query** — Use the skip-and-advance loop documented in AGENT_SETUP.md §Quick start to find and submit a query. Some datasets return `dataset_not_found (404)` — read the documentation to handle this correctly before writing any code. Do not use `.find(o => o.ready)` and do not stop on the first error. Display the query ID, final status, and record count.
 7. **Read profiles** — call `result.profiles()` on the result from step 6 and display the first profile's `.plain()` output.
 
 ## Credentials

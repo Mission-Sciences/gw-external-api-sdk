@@ -84,11 +84,18 @@ function resolveSdkDocsPath(): string {
 }
 
 function resolveDevDocsPath(sdkDocsPath: string): string {
-  // The developer docs repo (gw-developer-docs) is a sibling of the SDK repo
-  // in the GW project root.
-  const candidate = join(sdkDocsPath, '..', 'gw-developer-docs');
-  if (existsSync(join(candidate, 'docs', 'getting-started', 'typescript-sdk.mdx'))) {
-    return resolve(candidate);
+  // Walk up from the SDK root to find the GW project root that contains
+  // gw-developer-docs as a sibling. This handles both the main checkout
+  // and worktrees (which are nested deeper under worktrees/<repo>/<branch>/).
+  let dir = resolve(sdkDocsPath);
+  for (let i = 0; i < 6; i++) {
+    const candidate = join(dir, 'gw-developer-docs');
+    if (existsSync(join(candidate, 'docs', 'getting-started', 'typescript-sdk.mdx'))) {
+      return resolve(candidate);
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break; // filesystem root
+    dir = parent;
   }
   // Fall back to the SDK root so the template still resolves (file will be missing
   // but the agent will get an explicit "file not found" rather than a broken path).
@@ -189,6 +196,16 @@ async function main(): Promise<void> {
 
   // 8. Exit-gate checks (K-T02).
   //
+  // Gate 0: Every step must have succeeded. Any error status means the eval failed.
+  const failedSteps = sdkCalls.filter((c) => c.status === 'error');
+  if (failedSteps.length > 0) {
+    console.error('\n[harness] EVAL GATE FAILED: One or more steps returned error status:');
+    for (const s of failedSteps) {
+      console.error(`  ${s.operationId} (${s.operationName}): ${s.note ?? s.responseSummary.slice(0, 120)}`);
+    }
+    process.exit(1);
+  }
+
   // Gate A: At least one ready binding must have submitted without dataset_not_found.
   //   The agent records the submit+wait result under id "op-query". A missing section
   //   or status=error means no binding submitted successfully.

@@ -187,7 +187,47 @@ async function main(): Promise<void> {
   assertNoCredentialsInFile(finalHtmlPath, clientId, clientSecret);
   assertNoCredentialsInFile(join(outputDir, 'eval-report.md'), clientId, clientSecret);
 
-  // 8. Clean up working directory on success.
+  // 8. Exit-gate checks (K-T02).
+  //
+  // Gate A: At least one ready binding must have submitted without dataset_not_found.
+  //   The agent records the submit+wait result under id "op-query". A missing section
+  //   or status=error means no binding submitted successfully.
+  const submitCall = sdkCalls.find((c) => c.operationId === 'op-query');
+  if (!submitCall || submitCall.status === 'error') {
+    const detail = submitCall
+      ? `op-query status=error — ${submitCall.note ?? 'no note'}`
+      : 'op-query section absent from agent output';
+    console.error('\n[harness] EVAL GATE FAILED: No ready binding submitted successfully.');
+    console.error(`  ${detail}`);
+    process.exit(1);
+  }
+
+  // Gate B: The first completed profile's plain() must not return only {"error": ...}.
+  //   The agent records the profiles result under id "op-profiles". If the responseSummary
+  //   is a JSON object whose sole key is "error", the SDK is returning an error shape
+  //   instead of profile data.
+  const profileCall = sdkCalls.find((c) => c.operationId === 'op-profiles');
+  if (profileCall) {
+    const response = profileCall.responseSummary.trim();
+    try {
+      const parsed = JSON.parse(response) as unknown;
+      if (
+        parsed !== null &&
+        typeof parsed === 'object' &&
+        !Array.isArray(parsed) &&
+        Object.keys(parsed as Record<string, unknown>).length === 1 &&
+        'error' in (parsed as Record<string, unknown>)
+      ) {
+        console.error('\n[harness] EVAL GATE FAILED: First profile plain() returned only {"error": ...}.');
+        console.error(`  op-profiles response: ${response}`);
+        process.exit(1);
+      }
+    } catch {
+      // response is not JSON — not an error object; gate passes for this check.
+    }
+  }
+
+  // 10. Clean up working directory on success.
   if (completed) {
     const { rmSync } = await import('node:fs');
     rmSync(workDir, { recursive: true, force: true });

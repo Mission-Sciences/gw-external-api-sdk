@@ -143,6 +143,38 @@ build-task: &build-task
       cd gw-external-api-sdk-built
       npm run build
 
+eval-task: &eval-task
+  platform: linux
+  image_resource:
+    type: registry-image
+    source: *pipeline-image-source
+  inputs:
+  - name: gw-external-api-sdk-built
+  params:
+    OIDC_ROLE_ARN: ((oidc-role-arn-dev))
+    AWS_REGION: us-east-1
+    GW_CLIENT_ID: ((eval-client-id))
+    GW_CLIENT_SECRET: ((eval-client-secret))
+  run:
+    path: sh
+    args:
+    - -exc
+    - |
+      . /opt/gw-pipeline/assume-role.sh
+      set +x
+      eval $(assume_role $OIDC_ROLE_ARN)
+      set -x
+
+      cd gw-external-api-sdk-built
+
+      # Authenticate npm with CodeArtifact so the agent can install the SDK inside the eval sandbox.
+      aws codeartifact login --tool npm \
+        --repository sdk-packages \
+        --domain ghostdogbase \
+        --region $AWS_REGION
+
+      npm run eval
+
 groups:
 - name: main
   jobs:
@@ -218,6 +250,8 @@ jobs:
       config: *test-task
   - task: build
     config: *build-task
+  - task: eval
+    config: *eval-task
   - task: publish-to-codeartifact
     config:
       platform: linux

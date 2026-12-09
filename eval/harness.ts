@@ -189,6 +189,16 @@ async function main(): Promise<void> {
 
   // 8. Exit-gate checks (K-T02).
   //
+  // Gate 0: Every step must have succeeded. Any error status means the eval failed.
+  const failedSteps = sdkCalls.filter((c) => c.status === 'error');
+  if (failedSteps.length > 0) {
+    console.error('\n[harness] EVAL GATE FAILED: One or more steps returned error status:');
+    for (const s of failedSteps) {
+      console.error(`  ${s.operationId} (${s.operationName}): ${s.note ?? s.responseSummary.slice(0, 120)}`);
+    }
+    process.exit(1);
+  }
+
   // Gate A: At least one ready binding must have submitted without dataset_not_found.
   //   The agent records the submit+wait result under id "op-query". A missing section
   //   or status=error means no binding submitted successfully.

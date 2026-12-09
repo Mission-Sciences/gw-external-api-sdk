@@ -171,6 +171,9 @@ export class DirectionsModuleImpl implements DirectionsModule {
     }
     if (!binding.datasetId) unresolved.add('datasetId');
     if (!operationId) unresolved.add('operationId');
+    // nonQueryable: true means the binding points to a platform-internal service
+    // (e.g. gw-platform-datasets). Callers must NOT submit it. Treat as not ready.
+    if (binding.nonQueryable) unresolved.add('nonQueryable');
     const missingInputs = [...unresolved];
     const ready = missingInputs.length === 0;
 

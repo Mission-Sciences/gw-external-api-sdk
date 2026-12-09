@@ -1288,8 +1288,9 @@ export interface components {
              * @example 10
              */
             maxRecords?: number;
+            /** @description When true, this binding points to a platform-internal service and must NOT be submitted to /v1/queries. */
+            nonQueryable?: boolean;
         };
-        /** @description Canonical endpoint descriptor {path, method, operationId}. */
         BindingEndpoint: {
             /** @example /v1/person/search */
             path: string;

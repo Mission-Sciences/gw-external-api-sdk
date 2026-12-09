@@ -10,7 +10,7 @@
  * const gw = new GeneralWisdom({
  *   clientId: process.env.GW_CLIENT_ID!,
  *   clientSecret: process.env.GW_CLIENT_SECRET!,
- *   environment: 'dev',
+ *   // environment defaults to 'prod'; pass environment: 'dev' for the dev environment
  * });
  * ```
  */

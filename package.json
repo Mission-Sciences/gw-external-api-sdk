@@ -1,7 +1,7 @@
 {
   "name": "@mission_sciences/external-sdk",
   "version": "0.1.7",
-  "description": "TypeScript SDK for the General Wisdom External API \u2014 wraps gw-external-api to handle credentials, pacing, polling and paging",
+  "description": "TypeScript SDK for the General Wisdom External API — wraps gw-external-api to handle credentials, pacing, polling and paging",
   "type": "module",
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
@@ -35,7 +35,8 @@
     "contract:check": "node scripts/contract-check.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.eval.json --noEmit",
     "validate": "npm run typecheck && npm run lint && npm test",
-    "eval": "tsx eval/harness.ts"
+    "eval": "tsx eval/harness.ts",
+    "eval:direct": "tsx eval/direct.ts"
   },
   "keywords": [
     "general-wisdom",

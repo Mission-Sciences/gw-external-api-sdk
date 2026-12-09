@@ -181,7 +181,7 @@ eval-task: &eval-task
         --domain ghostdogbase \
         --region $AWS_REGION
 
-      npm run eval
+      npm run eval:direct
 
 groups:
 - name: main

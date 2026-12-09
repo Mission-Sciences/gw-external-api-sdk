@@ -1155,3 +1155,62 @@ describe('taxonomy.listEntityTypes', () => {
     expect(version.length).toBeGreaterThan(0);
   });
 });
+
+// ---- nonQueryable binding is treated as not ready ----
+describe('directions nonQueryable filter', () => {
+  it('marks nonQueryable bindings as not ready', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/directions')) {
+          return Promise.resolve(ok({
+            directionTemplate: {
+              predicateBindings: [
+                {
+                  predicate: 'HAS_CANONICAL_ID',
+                  bindings: [
+                    {
+                      datasetId: 'gw-platform-datasets',
+                      operationId: 'identify',
+                      nonQueryable: true,
+                      paramTemplate: { name: '{{subjectName}}' },
+                      rank: 0,
+                    },
+                  ],
+                },
+                {
+                  predicate: 'HAS_EMAIL',
+                  bindings: [
+                    {
+                      datasetId: 'real-ds-id',
+                      operationId: 'search',
+                      paramTemplate: { name: '{{subjectName}}' },
+                      rank: 0,
+                    },
+                  ],
+                },
+              ],
+            },
+          }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const subject = {
+      entityType: 'person',
+      attributes: { name: 'Alice', canonicalId: 'gw:person:alice' },
+      related: [],
+    };
+    const steps = await gw.directions.forSubject(subject);
+    const opts = steps.flatMap(s => s.options);
+    const nonQueryable = opts.find(o => o.missingInputs.includes('nonQueryable'));
+    const queryable = opts.find(o => o.ready);
+    expect(nonQueryable).toBeDefined();
+    expect(nonQueryable?.ready).toBe(false);
+    expect(queryable?.ready).toBe(true);
+  });
+});

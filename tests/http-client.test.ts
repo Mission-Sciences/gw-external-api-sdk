@@ -341,7 +341,8 @@ describe('HttpClient auth error environment hint', () => {
     expect(err).toBeInstanceOf(AuthError);
     const msg = (err as AuthError).message;
     expect(msg).toContain('[env: dev]');
-    expect(msg).toContain("'dev' environment");
+    expect(msg).toContain("'prod'");
+    expect(msg).toContain("environment-scoped");
   });
 
   it('includes the custom address label when address: is used instead of environment:', async () => {

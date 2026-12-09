@@ -84,11 +84,18 @@ function resolveSdkDocsPath(): string {
 }
 
 function resolveDevDocsPath(sdkDocsPath: string): string {
-  // The developer docs repo (gw-developer-docs) is a sibling of the SDK repo
-  // in the GW project root.
-  const candidate = join(sdkDocsPath, '..', 'gw-developer-docs');
-  if (existsSync(join(candidate, 'docs', 'getting-started', 'typescript-sdk.mdx'))) {
-    return resolve(candidate);
+  // Walk up from the SDK root to find the GW project root that contains
+  // gw-developer-docs as a sibling. This handles both the main checkout
+  // and worktrees (which are nested deeper under worktrees/<repo>/<branch>/).
+  let dir = resolve(sdkDocsPath);
+  for (let i = 0; i < 6; i++) {
+    const candidate = join(dir, 'gw-developer-docs');
+    if (existsSync(join(candidate, 'docs', 'getting-started', 'typescript-sdk.mdx'))) {
+      return resolve(candidate);
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break; // filesystem root
+    dir = parent;
   }
   // Fall back to the SDK root so the template still resolves (file will be missing
   // but the agent will get an explicit "file not found" rather than a broken path).

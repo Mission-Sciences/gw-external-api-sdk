@@ -17,9 +17,11 @@ npm install @mission_sciences/external-sdk
 
 GW_CLIENT_ID     — your service-account client ID
 GW_CLIENT_SECRET — your service-account client secret
+GW_ENVIRONMENT   — 'prod' or 'dev' (must match the environment the credentials were issued for)
 
-Both are issued from the General Wisdom platform. They must never appear in
-browser bundles, client-side code, or logs. The SDK enforces server-side-only
+Both credentials are issued from the General Wisdom platform and are **environment-scoped** —
+dev credentials only work against dev, prod credentials only work against prod. They must
+never appear in browser bundles, client-side code, or logs. The SDK enforces server-side-only
 use and will throw at construction time if it detects a browser environment.
 Use a backend proxy to surface data to a frontend.
 
@@ -30,7 +32,7 @@ import { GeneralWisdom, NotFoundError } from '@mission_sciences/external-sdk';
 const gw = new GeneralWisdom({
   clientId: process.env.GW_CLIENT_ID!,
   clientSecret: process.env.GW_CLIENT_SECRET!,
-  // environment: 'prod' (default) | 'dev'
+  environment: (process.env.GW_ENVIRONMENT ?? 'prod') as 'prod' | 'dev',
   // retries: 3 (default) — automatic back-off on 429s
   // budget: { perQuery: 500 } — optional per-query token ceiling
 });
@@ -42,12 +44,27 @@ const { entities, subject } = await gw.subjects.identify('Elon Musk, CEO of Tesl
 // entities — all resolved entities, ranked by confidence
 // subject  — highest-confidence entity (convenience)
 
-// 2. Fetch available dataset directions for the resolved entity
-const steps = await gw.directions.forSubject(entities[0]);
-// steps[].attribute  — predicate name (e.g. HAS_EMAIL, HAS_EMPLOYER)
-// steps[].options    — dataset bindings that can satisfy this predicate
+// 2. Browse available sources by entity type (optional discovery step)
+const sources = await gw.sources.search({ entityType: 'person' });
+// sources — array of source objects; each has:
+//   source.name           — human-readable dataset name (e.g. 'People Data Labs')
+//   source.status         — 'active' | 'inactive'
+//   source.credentialMode — 'platform' | 'customer' | 'none'
 
-// 3. Find a ready option, skip any that return dataset_not_found
+// 3. Fetch available dataset directions for the resolved entity
+const steps = await gw.directions.forSubject(entities[0]);
+// steps         — array of DirectionStep, one per predicate attribute
+// step.attribute — predicate name (e.g. HAS_EMAIL, HAS_EMPLOYER)
+// step.options  — array of DirectionOption; each option exposes ONLY:
+//   option.ready          — boolean: all required inputs are resolved
+//   option.missingInputs  — string[]: which inputs are still missing
+//   option.inputs         — Record<string,unknown>: resolved parameter values
+//   option.estimate()     — async: returns { estimatedTokens, reservedTokens }
+//   option.submit()       — async: submits query; throws NotFoundError with
+//                           code 'dataset_not_found' if the dataset is not queryable
+// No dataset ID, operation ID, or provider metadata is exposed on the option object.
+
+// 4. Find a ready option, skip any that return dataset_not_found
 let query;
 for (const option of steps.flatMap(s => s.options)) {
   if (!option.ready) continue;
@@ -65,9 +82,9 @@ for (const option of steps.flatMap(s => s.options)) {
 }
 if (!query) throw new Error('No dataset was queryable for this subject');
 
-// 4. Submit has already fired inside the loop — query is the result
+// 5. Submit has already fired inside the loop — query is the result
 
-// 5. Poll until terminal (default timeout: 30 min)
+// 6. Poll until terminal (default timeout: 30 min)
 const result = await query.wait();
 if ('timedOut' in result) {
   // result.lastStatus    — last observed status before timeout

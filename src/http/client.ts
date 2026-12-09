@@ -134,10 +134,13 @@ export class HttpClient {
       const raw = await res.text().catch(() => '');
       const safeBody = this.scrubCredentials(raw);
       const envName = this.envLabel;
+      const otherEnv = envName === 'prod' ? 'dev' : envName === 'dev' ? 'prod' : null;
+      const suggestion = otherEnv
+        ? `If these credentials were issued for '${otherEnv}', set environment: '${otherEnv}'.`
+        : `Check that your credentials match the target environment.`;
       throw new AuthError(
         `Token exchange failed (${res.status}) [env: ${envName}]${safeBody ? ': ' + safeBody : ''}. ` +
-          `Check that your GW_CLIENT_ID and GW_CLIENT_SECRET were issued for the '${envName}' environment. ` +
-          `If you obtained credentials for a different environment, set environment: 'prod' or the matching address: option.`,
+          `Credentials are environment-scoped. ${suggestion}`,
         'TOKEN_EXCHANGE_FAILED',
         res.status,
       );

@@ -64,7 +64,14 @@ export class SpendingLimitError extends GwError {
 /** 429 — still throttled after retries. */
 export class ThrottledError extends GwError {}
 
-/** 404 — not found or not visible to the caller. */
+/**
+ * 404 — not found or not visible to the caller.
+ *
+ * The `.code` property carries the stable machine-readable reason from the API:
+ * - `'dataset_not_found'` — the dataset is not externally queryable (recoverable — skip to the next binding)
+ * - `'entity_not_found'` — the entity does not exist in the data store
+ * - `'query_not_found'` — the query ID is unknown or expired
+ */
 export class NotFoundError extends GwError {}
 
 /** 409 results_too_large — result set exceeds the inline limit; use the export endpoint. */

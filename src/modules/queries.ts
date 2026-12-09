@@ -27,6 +27,30 @@ const DEFAULT_POLL_INTERVAL_MS = 3_000;
 const DEFAULT_TIMEOUT_MS = 1_800_000; // 30 minutes
 
 export interface QueriesModule {
+  /**
+   * Submit a query for the given dataset operation.
+   *
+   * @throws {NotFoundError} with code `'dataset_not_found'` when the dataset is not externally queryable.
+   *   This is a recoverable error — advance to the next ready binding:
+   *
+   * ```typescript
+   * for (const step of steps) {
+   *   for (const option of step.options) {
+   *     if (!option.ready) continue;
+   *     try {
+   *       const result = await option.submit();
+   *       // success — use result
+   *       break;
+   *     } catch (err) {
+   *       if (err instanceof NotFoundError && err.code === 'dataset_not_found') {
+   *         continue; // skip and try the next binding
+   *       }
+   *       throw err;
+   *     }
+   *   }
+   * }
+   * ```
+   */
   submit(
     request: {
       datasetId: string;

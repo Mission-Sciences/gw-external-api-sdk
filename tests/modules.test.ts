@@ -36,6 +36,15 @@ function notFound(): Response {
   } as unknown as Response;
 }
 
+function notFoundWithCode(code: string, detail: string): Response {
+  return {
+    ok: false,
+    status: 404,
+    json: () => Promise.resolve({ code, detail }),
+    headers: { get: () => null },
+  } as unknown as Response;
+}
+
 beforeEach(() => {
   vi.unstubAllGlobals();
 });
@@ -303,6 +312,54 @@ describe('queries.submit', () => {
 
     expect(err).toBeInstanceOf(SpendingLimitError);
     expect((err as InstanceType<typeof SpendingLimitError>).queryId).toBe('qry_budget');
+  });
+
+  it('throws NotFoundError with code dataset_not_found when the dataset is not queryable', async () => {
+    const { NotFoundError } = await import('../src/errors/index.js');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/queries') && !url.includes('/v1/queries/')) {
+          return Promise.resolve(notFoundWithCode('dataset_not_found', 'Dataset is not externally queryable'));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const err = await gw.queries.submit({ datasetId: 'ds-no-query', operationId: 'op-1' })
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(NotFoundError);
+    expect((err as InstanceType<typeof NotFoundError>).code).toBe('dataset_not_found');
+    expect((err as InstanceType<typeof NotFoundError>).status).toBe(404);
+  });
+
+  it('throws NotFoundError with code entity_not_found when the entity does not exist', async () => {
+    const { NotFoundError } = await import('../src/errors/index.js');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/queries') && !url.includes('/v1/queries/')) {
+          return Promise.resolve(notFoundWithCode('entity_not_found', 'Entity does not exist'));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const err = await gw.queries.submit({ datasetId: 'ds-1', operationId: 'op-1' })
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(NotFoundError);
+    expect((err as InstanceType<typeof NotFoundError>).code).toBe('entity_not_found');
+    expect((err as InstanceType<typeof NotFoundError>).status).toBe(404);
   });
 });
 

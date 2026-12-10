@@ -1,5 +1,11 @@
 # `@mission_sciences/external-sdk` — Release History
 
+## v0.1.9
+- Added `profile.isErrorEnvelope()` to `NormalizedProfile` so callers can detect and skip records where the platform returned a completed query but all records carry `billing_eligible: false` (e.g. `not_covered` / `owner_search_requires_county` error envelopes), without suppressing them from `profiles()`.
+- Fixed `subjects.identify()` returning empty entities for descriptions containing double-quoted inline nicknames (e.g. `Carlton "Bubba" Fox`). Quoted single-word nickname tokens flanked by name words are now stripped before the API call. The normalisation function is exported as `normalizeSubjectDescription` for callers who pre-process inputs.
+- HTTP 502 responses from `/v1/queries` whose body indicates an upstream actor rejection (HTTP 422) now throw `ValidationError` instead of a generic `ApiError`, so callers can distinguish invalid-input failures from infrastructure errors.
+- Fixed eval harness credential retrieval broken by opencode v2.5.1 API syntax change; added AWS Cognito fallback so the eval gate runs without manual credential setup.
+
 ## v0.1.8
 - The evaluation agent now installs the SDK from the public npm registry rather than a private registry, so agents running outside the internal network can complete a post-release evaluation without manual registry configuration.
 - Standardised the `wait()` timeout to 120 seconds across all SDK operations for consistent behaviour.

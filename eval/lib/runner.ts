@@ -35,6 +35,14 @@ export async function runAgent(options: RunnerOptions): Promise<RunnerResult> {
     JSON.stringify({ model: 'amazon-bedrock/global.amazon.ergo-1.0' }),
   );
 
+  // Pin @mission_sciences packages to the public npm registry so the agent
+  // installs from npmjs.org rather than any CodeArtifact registry that may
+  // be configured in the outer environment.
+  writeFileSync(
+    join(workDir, '.npmrc'),
+    '@mission_sciences:registry=https://registry.npmjs.org/\n',
+  );
+
   // Place the blank starter page in the working directory.
   copyFileSync(join(TEMPLATE_DIR, 'starter.html'), join(workDir, 'index.html'));
 

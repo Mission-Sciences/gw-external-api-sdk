@@ -83,11 +83,12 @@ if (!query) throw new Error('No dataset was queryable for this subject');
 
 // 5. Submit has already fired inside the loop — query is the result
 
-// 6. Poll until terminal (default timeout: 30 min)
-const result = await query.wait();
+// 6. Poll until terminal; use 120 s for interactive sessions (raise for large datasets)
+const result = await query.wait({ timeout: 120_000 });
 if ('timedOut' in result) {
   // result.lastStatus    — last observed status before timeout
   // result.reservedTokens — tokens still reserved; call /v1/queries/{id} to track
+  // Resume by id: const q2 = await gw.queries.lookup(result.queryId); await q2.wait(...)
   throw new Error(`Query timed out (last status: ${result.lastStatus})`);
 }
 
@@ -131,12 +132,12 @@ const query = await gw.queries.submit({
   parameters: { name: 'Acme Ltd', jurisdiction: 'GB' },
   maxRecords: 50,
 });
-const result = await query.wait({ timeout: 300_000 }); // override default (30 min)
+const result = await query.wait({ timeout: 120_000 }); // 2 min; raise for large datasets
 
 ## Resume a known query by ID
 
 const query = await gw.queries.lookup('qry_abc123');
-const result = await query.wait();
+const result = await query.wait({ timeout: 120_000 });
 
 ## Account management
 
@@ -233,7 +234,8 @@ GeneralWisdomOptions {
 - gw.queries.submit() uses an idempotency key (UUID) by default; pass
   options.idempotencyKey to control it for safe retries.
 - query.wait() polls at the interval the API suggests (pollAfterSeconds).
-  The default timeout is 30 min; pass { timeout: ms } to override.
+  Default timeout is 30 min; use { timeout: 120_000 } for interactive sessions.
+  Raise it for large datasets. When it times out, resume by ID with gw.queries.lookup(id).
 - When wait() times out it returns { timedOut: true, lastStatus, reservedTokens }
   so you can record the state and resume with gw.queries.lookup(id).
 - result.profiles() and result.rawRecords() follow pagination automatically —

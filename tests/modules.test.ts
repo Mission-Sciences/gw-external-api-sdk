@@ -1377,3 +1377,174 @@ describe('directions nonQueryable filter', () => {
     expect(queryable?.ready).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Bug fixes: billing-eligible-false-not, estimate-no-input-schema,
+//            quoted-nickname-resolution-person
+// ---------------------------------------------------------------------------
+
+import { normalizeSubjectDescription } from '../src/lib/normalize.js';
+import { ValidationError } from '../src/errors/index.js';
+
+describe('NormalizedProfile.isErrorEnvelope (billing-eligible-false-not)', () => {
+  function makeGw() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/queries/q_err/results'))
+          return Promise.resolve(ok({
+            results: [
+              { status: 'not_covered', error_class: 'owner_search_requires_county', error: 'owner-search-requires-county: ...', billing_eligible: false, owner_name: null },
+              { status: 'completed', billing_eligible: true, owner_name: 'Alice', parcel_id: '123' },
+            ],
+          }));
+        if (url.includes('/v1/queries/q_err'))
+          return Promise.resolve(ok({ queryId: 'q_err', status: 'completed', tokensReserved: 9, tokensCost: 9, recordCount: 1, submittedAt: new Date().toISOString() }));
+        throw new Error(`Unexpected fetch call: ${url}`);
+      }),
+    );
+    return new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+  }
+
+  it('marks error envelope with billing_eligible:false as isErrorEnvelope()=true', async () => {
+    const gw = makeGw();
+    const query = await gw.queries.lookup('q_err');
+    const result = await query.wait();
+    if ('timedOut' in result) throw new Error('timed out');
+
+    const profiles: { isErrorEnvelope(): boolean; plain(): Record<string, unknown> }[] = [];
+    for await (const p of result.profiles()) {
+      profiles.push(p);
+    }
+
+    expect(profiles).toHaveLength(2);
+    expect(profiles[0]!.isErrorEnvelope()).toBe(true);
+    expect(profiles[0]!.plain()['billing_eligible']).toBe(false);
+  });
+
+  it('marks normal completed record as isErrorEnvelope()=false', async () => {
+    const gw = makeGw();
+    const query = await gw.queries.lookup('q_err');
+    const result = await query.wait();
+    if ('timedOut' in result) throw new Error('timed out');
+
+    const profiles: unknown[] = [];
+    for await (const p of result.profiles()) {
+      profiles.push(p);
+    }
+
+    // Second record (billing_eligible:true) should not be an error envelope
+    const second = profiles[1] as { isErrorEnvelope(): boolean };
+    expect(second.isErrorEnvelope()).toBe(false);
+  });
+});
+
+describe('HttpClient upstream-422 from 502 (estimate-no-input-schema)', () => {
+  it('throws ValidationError when 502 carries upstream 422 indicator', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        'openid-configuration': () => ok({ token_endpoint: OIDC_URL }),
+        '/oauth2/token': () => ok({ access_token: 'tok', expires_in: 3600 }),
+        '/v1/queries': () => ({
+          ok: false,
+          status: 502,
+          json: () =>
+            Promise.resolve({
+              code: 'upstream_error',
+              detail: 'upstream returned HTTP 422: actor input validation failed',
+            }),
+          headers: { get: () => null },
+        } as unknown as Response),
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+
+    await expect(
+      gw.queries.submit({
+        datasetId: 'some-ds',
+        operationId: 'runActor',
+        parameters: {},
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('keeps throwing ApiError for genuine 502 infrastructure errors', async () => {
+    const { ApiError: ApiErrorClass } = await import('../src/errors/index.js');
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        'openid-configuration': () => ok({ token_endpoint: OIDC_URL }),
+        '/oauth2/token': () => ok({ access_token: 'tok', expires_in: 3600 }),
+        '/v1/queries': () => ({
+          ok: false,
+          status: 502,
+          json: () => Promise.resolve({ code: 'api_error', detail: 'Bad gateway' }),
+          headers: { get: () => null },
+        } as unknown as Response),
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+
+    await expect(
+      gw.queries.submit({
+        datasetId: 'some-ds',
+        operationId: 'runActor',
+        parameters: {},
+      }),
+    ).rejects.toBeInstanceOf(ApiErrorClass);
+  });
+});
+
+describe('normalizeSubjectDescription (quoted-nickname-resolution-person)', () => {
+  it('strips a double-quoted inline nickname flanked by name words', () => {
+    expect(normalizeSubjectDescription('Carlton "Bubba" Fox')).toBe('Carlton Fox');
+  });
+
+  it('strips nickname with trailing role', () => {
+    expect(normalizeSubjectDescription('Jane "JJ" Doe, CEO')).toBe('Jane Doe, CEO');
+  });
+
+  it('leaves a leading quoted word untouched (not flanked on left)', () => {
+    expect(normalizeSubjectDescription('"Acme" Corp')).toBe('"Acme" Corp');
+  });
+
+  it('leaves a trailing quoted word untouched (not followed by word char or comma)', () => {
+    expect(normalizeSubjectDescription('The "King"')).toBe('The "King"');
+  });
+
+  it('strips multiple quoted nicknames', () => {
+    expect(normalizeSubjectDescription('John "Big" Smith "JR"')).toBe('John Smith "JR"');
+  });
+
+  it('leaves text with no quotes unchanged', () => {
+    expect(normalizeSubjectDescription('Elon Musk, CEO of Tesla')).toBe('Elon Musk, CEO of Tesla');
+  });
+
+  it('handles empty string', () => {
+    expect(normalizeSubjectDescription('')).toBe('');
+  });
+
+  it('identify() sends normalised text to the API', async () => {
+    let capturedBody: unknown;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string, init?: { body?: string }) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/v1/entities/identify')) {
+          capturedBody = JSON.parse(init?.body ?? '{}');
+          return Promise.resolve(ok({ entities: [], meta: {} }));
+        }
+        return Promise.resolve(ok({}));
+      }),
+    );
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    await gw.subjects.identify('Carlton "Bubba" Fox, property owner');
+    expect((capturedBody as { text: string }).text).toBe('Carlton Fox, property owner');
+  });
+});

@@ -32,6 +32,7 @@ export * from './errors/index.js';
 export type * from './types/index.js';
 export type { TaxonomyModule, EntityTypeSummary, AttributeSummary, RelationshipSummary } from './modules/taxonomy.js';
 export type { SubjectsModule } from './modules/subjects.js';
+export { normalizeSubjectDescription } from './lib/normalize.js';
 export type { DirectionsModule } from './modules/directions.js';
 export type { QueriesModule } from './modules/queries.js';
 export type { SourcesModule } from './modules/sources.js';

@@ -8,6 +8,7 @@
 import type { HttpClient } from '../http/client.js';
 import type { Subject, RelatedEntity } from '../types/subject.js';
 import type { components } from '../generated/api.js';
+import { normalizeSubjectDescription } from '../lib/normalize.js';
 
 type IdentifyResponse = components['schemas']['EntitiesIdentifyResponse'];
 type EntityMention = components['schemas']['ExternalEntityMention'];
@@ -71,7 +72,7 @@ export class SubjectsModuleImpl implements SubjectsModule {
   }> {
     const resp = await this.http.request<IdentifyResponse>('POST', '/v1/entities/identify', {
       body: {
-        text,
+        text: normalizeSubjectDescription(text),
         createMissing: options?.createEntities === true,
       },
     });

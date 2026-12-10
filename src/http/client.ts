@@ -305,6 +305,26 @@ export class HttpClient {
         }
         throw new ApiError(safeMessage, code, 409, requestId ?? undefined);
       default:
+        // A 502 that carries an upstream 422 indicator should surface as a
+        // ValidationError so callers can distinguish invalid-input failures from
+        // infrastructure outages. The platform forwards the upstream status in
+        // the error body when it proxies an Apify actor rejection.
+        if (res.status === 502) {
+          const upstreamDetail = typeof body['detail'] === 'string' ? body['detail'] : '';
+          const isUpstream422 =
+            upstreamDetail.includes('upstream returned HTTP 422') ||
+            upstreamDetail.includes('422') ||
+            code === 'upstream_error';
+          if (isUpstream422) {
+            throw new ValidationError(
+              `Actor rejected the request (upstream 422): ${safeMessage}`,
+              code || 'upstream_validation_error',
+              422,
+              [],
+              requestId ?? undefined,
+            );
+          }
+        }
         throw new ApiError(safeMessage, code, res.status, requestId ?? undefined);
     }
   }

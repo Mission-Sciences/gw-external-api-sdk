@@ -32,7 +32,7 @@ const __dirname = dirname(__filename);
 
 function parseArgs(argv: string[]): { outputDir: string; timeoutMs: number; dryRun: boolean } {
   const args = argv.slice(2);
-  // Default output dir is eval/reports/ relative to this file (gitignored).
+  // Default output dir is .eval/reports/ relative to this file (gitignored).
   let outputDir = resolve(dirname(__filename), 'reports');
   let timeoutMs = 1200 * 1000; // 20 min
   let dryRun = false;

@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GW External API SDK Integration</title>
+</head>
+<body>
+  <!-- SDK OUTPUT GOES HERE -->
+  <section id="op-install" class="sdk-call">
+    <h2>Install the SDK</h2>
+    <pre class="request">npm install @mission_sciences/external-sdk</pre>
+    <pre class="response">Installed @mission_sciences/external-sdk@0.1.7
+added 1 package, audited 2 packages, 0 vulnerabilities
+
+Note: the CodeArtifact token in ~/.npmrc was expired (exp 2026-12-10T11:31:28Z) and this role lacks codeartifact:GetAuthorizationToken on the domain. Install completed with --offline from the local npm cache, which already held the 0.1.7 tarball.</pre>
+    <p class="status">success: SDK 0.1.7 installed; the only deviation was an offline-cache fallback caused by an expired registry token.</p>
+  </section>
+  <section id="op-balance" class="sdk-call">
+    <h2>Account balance</h2>
+    <pre class="request">gw.balance()</pre>
+    <pre class="response">{
+  "available": 170131908,
+  "reserved": 510,
+  "total": 170132418
+}</pre>
+    <p class="status">success: Balance retrieved successfully with environment set to dev.</p>
+  </section>
+  <section id="op-identify" class="sdk-call">
+    <h2>Identify an entity</h2>
+    <pre class="request">gw.subjects.identify("Elon Musk, CEO of Tesla") // default options</pre>
+    <pre class="response">{
+  "returnedCount": 2,
+  "topResult": {
+    "entityType": "person",
+    "attributes": {
+      "mentionText": "Elon Musk",
+      "confidence": 0.5758230090141296,
+      "resolved": true,
+      "gwId": "gw:person:01a0cb81-1525-703d-98fa-645638975bb1",
+      "canonicalId": "gw:person:01a0cb81-1525-703d-98fa-645638975bb1",
+      "name": "elon musk"
+    },
+    "related": []
+  }
+}</pre>
+    <p class="status">success: Identify resolved 2 entities; the top-ranked entity is shown.</p>
+  </section>
+  <section id="op-directions" class="sdk-call">
+    <h2>Get directions</h2>
+    <pre class="request">gw.directions.forSubject(entity) // entity from identify()</pre>
+    <pre class="response">{
+  "predicateCount": 69,
+  "bindingCount": 207,
+  "readyBindingCount": 205,
+  "predicates": [
+    {
+      "attribute": "HAS_CANONICAL_ID",
+      "optionCount": 1,
+      "readyCount": 1,
+      "bindings": [
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "createMissing": false,
+            "text": "elon musk"
+          }
+        }
+      ]
+    },
+    {
+      "attribute": "HAS_NAME",
+      "optionCount": 1,
+      "readyCount": 1,
+      "bindings": [
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "createMissing": false,
+            "text": "elon musk"
+          }
+        }
+      ]
+    },
+    {
+      "attribute": "HAS_CONFIDENCE_SCORE",
+      "optionCount": 1,
+      "readyCount": 1,
+      "bindings": [
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "createMissing": false,
+            "text": "elon musk"
+          }
+        }
+      ]
+    },
+    {
+      "attribute": "HAS_ACQUIRED_AT",
+      "optionCount": 5,
+      "readyCount": 5,
+      "bindings": [
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "limit": 3,
+            "searchQuery": "elon musk"
+          }
+        },
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "companyOrDomain": "elon musk",
+            "fullName": "elon musk"
+          }
+        },
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "people": [
+              "elon musk"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "attribute": "HAS_ADDRESS",
+      "optionCount": 5,
+      "readyCount": 5,
+      "bindings": [
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "size": 1,
+            "sql": "SELECT * FROM person WHERE full_name = 'elon musk'"
+          }
+        },
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "size": 1,
+            "sql": "SELECT * FROM person WHERE full_name = 'elon musk'"
+          }
+        },
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "max_results": 3,
+            "name": [
+              "elon musk"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "attribute": "HAS_AGE",
+      "optionCount": 5,
+      "readyCount": 5,
+      "bindings": [
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "maxItems": 3,
+            "maxPages": 3,
+            "queries": [
+              "elon musk"
+            ]
+          }
+        },
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "maxItems": 3,
+            "maxResultsPerQuery": 3,
+            "queries": [
+              "elon musk"
+            ]
+          }
+        },
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "limit": 3,
+            "names": [
+              "elon musk"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "attribute": "HAS_ALIASES",
+      "optionCount": 5,
+      "readyCount": 5,
+      "bindings": [
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "max_results": 3,
+            "name": [
+              "elon musk"
+            ]
+          }
+        },
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "maxItems": 3,
+            "maxWorksPerAuthor": 3,
+            "query": "elon musk"
+          }
+        },
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "maxResults": 3,
+            "query": "elon musk"
+          }
+        }
+      ]
+    },
+    {
+      "attribute": "HAS_CONFIDENCE_LEVEL",
+      "optionCount": 1,
+      "readyCount": 1,
+      "bindings": [
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "maxCandidates": 3,
+            "people": [
+              "elon musk"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "attribute": "HAS_CONNECTION_COUNT",
+      "optionCount": 2,
+      "readyCount": 2,
+      "bindings": [
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "maxItems": 3,
+            "search": "elon musk"
+          }
+        },
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "firstName": "elon musk",
+            "maxItems": 3,
+            "maxPages": 3,
+            "profileScraperMode": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "attribute": "HAS_CONTRACT_PERIOD",
+      "optionCount": 2,
+      "readyCount": 2,
+      "bindings": [
+        {
+          "ready": true,
+          "missingInputs": [],
+          "inputs": {
+            "maxPl
+… [truncated 350 chars]</pre>
+    <p class="status">success: Directions returned 69 predicates with 207 bindings (205 ready).</p>
+  </section>
+  <section id="op-sources" class="sdk-call">
+    <h2>Browse sources</h2>
+    <pre class="request">gw.sources.search({ entityType: "person" })</pre>
+    <pre class="response">{
+  "totalReturned": 50,
+  "firstThree": [
+    {
+      "name": "People Data Labs",
+      "status": "active",
+      "credentialMode": "platform"
+    },
+    {
+      "name": "Pinterest Profile Scraper — Pins, Boards &amp; Stats",
+      "status": "active",
+      "credentialMode": "platform"
+    },
+    {
+      "name": "FullContact Person Enrichment",
+      "status": "active",
+      "credentialMode": "platform"
+    }
+  ]
+}</pre>
+    <p class="status">success: Source search returned 50 datasets; the first three are shown.</p>
+  </section>
+  <section id="op-query" class="sdk-call">
+    <h2>Submit and wait for a query</h2>
+    <pre class="request">for (const option of steps.flatMap(s =&gt; s.options)) {
+  if (!option.ready) continue;
+  try {
+    await option.estimate();
+    query = await option.submit();
+    break;
+  } catch (err) {
+    if (err instanceof NotFoundError &amp;&amp; err.code === "dataset_not_found") continue;
+    throw err;
+  }
+}
+const result = await query.wait({ timeout: 120000 });</pre>
+    <pre class="response">{
+  "queryId": "q_266c68bf-42cb-4961-afef-71981f604884",
+  "finalStatus": "completed",
+  "recordCount": 1,
+  "cost": {
+    "estimated": 69,
+    "reserved": 69,
+    "final": 69
+  },
+  "readyBindingsAttempted": 4,
+  "datasetNotFoundSkips": 3,
+  "estimate": {
+    "estimatedTokens": 69,
+    "reservedTokens": 69
+  },
+  "waitMs": 164,
+  "timedOut": false
+}</pre>
+    <p class="status">success: Query q_266c68bf-42cb-4961-afef-71981f604884 reached completed with 1 records after 3 dataset_not_found skip(s).</p>
+  </section>
+  <section id="op-profiles" class="sdk-call">
+    <h2>Read profiles</h2>
+    <pre class="request">const profiles = result.profiles(); first profile .plain()</pre>
+    <pre class="response">{
+  "entityType": "unknown",
+  "plain": {
+    "error": "No people found for query \"elon musk\"",
+    "scrapedAt": "2026-12-10T14:42:25.679Z"
+  }
+}</pre>
+    <p class="status">success: First normalized profile retrieved from the query result.</p>
+  </section>
+  <section id="critique" class="sdk-eval">
+    <div class="finding" data-dimension="documentation_clarity">
+      <strong>Rating: 3</strong> | Severity: high<br>
+      <em>Artefact: AGENT_SETUP.md §Install and §Environment variables required; typescript-sdk.mdx §Prerequisites</em><br>
+      <p class="finding-text">The SDK workflow itself is documented well enough to execute, but the setup path is not self-sufficient. Neither file explains how to authenticate to the sdk-packages CodeArtifact registry or refresh an expired token; typescript-sdk.mdx punts to "onboarding instructions" that the integrator is not given. AGENT_SETUP.md also defaults environment to prod while stating credentials are environment-scoped, without telling the integrator how to discover which environment their credentials belong to. In this run the registry token was expired and the documented default would have sent dev credentials to prod; I needed an offline npm cache and knowledge outside both files to get to the first authenticated call.</p>
+      <p class="recommendation"><strong>Recommended change:</strong> Add a copy-pasteable "First 10 minutes" block to both files: the exact CodeArtifact login/token-refresh commands (domain, owner, region, registry URL), a check that the token is unexpired, and an explicit environment-selection step. Make the credential handoff include the environment string and make the constructor error name the environment it tried and the alternative to try.</p>
+    </div>
+    <div class="finding" data-dimension="example_accuracy">
+      <strong>Rating: 4</strong> | Severity: low<br>
+      <em>Artefact: typescript-sdk.mdx §Quick start; AGENT_SETUP.md §Core workflow: identify → directions → query → results</em><br>
+      <p class="finding-text">The examples match observed behaviour: identify() returned entities, forSubject(entities[0]) produced ready options, estimate()/submit() threw NotFoundError with code dataset_not_found for three bindings, the loop advanced and the fourth completed, wait() returned status/cost/recordCount, and profiles().plain() worked. The material omission is result quality. The first queryable binding completed with recordCount 1, but plain() was {"error":"No people found for query \"elon musk\""} — a dead-end payload. Both quick starts present the first successful submit as the finish line, so the documented happy path can end in a no-data record.</p>
+      <p class="recommendation"><strong>Recommended change:</strong> Add a result-validation step to both quick starts: after wait(), inspect the first profile for dataset-level error/no-data payloads and show a hasUsableProfile() check that continues to the next ready binding when the payload is empty. At minimum, add an explicit warning that recordCount &gt; 0 does not guarantee a useful profile.</p>
+    </div>
+    <div class="finding" data-dimension="error_message_quality">
+      <strong>Rating: 3</strong> | Severity: medium<br>
+      <em>Artefact: AGENT_SETUP.md §Error handling and §Recovering from dataset_not_found</em><br>
+      <p class="finding-text">The typed error contract works: instanceof NotFoundError and code === "dataset_not_found" were sufficient to drive the skip loop. The actual message, however, was "dataset not found: gw-platform-datasets". That reads like the caller requested a bad dataset, not that a platform binding is not externally queryable, and it names an internal dataset that is deliberately not exposed on direction options. An integrator without the dedicated recovery section would reasonably treat this 404 as terminal.</p>
+      <p class="recommendation"><strong>Recommended change:</strong> Change the message to state the condition and remediation, for example: "dataset gw-platform-datasets is not externally queryable in environment 'dev'; advance to the next ready direction binding". Include datasetId, environment, and retryable: false on the error object so the recovery loop does not depend on prose documentation.</p>
+    </div>
+    <div class="finding" data-dimension="auth_flow">
+      <strong>Rating: 2</strong> | Severity: high<br>
+      <em>Artefact: AGENT_SETUP.md §Environment variables required; typescript-sdk.mdx §Prerequisites</em><br>
+      <p class="finding-text">Auth is the largest source of friction. Credentials come from a GW contact, registry access is a separate CodeArtifact onboarding step, and the environment is an undocumented property of that handoff. Here the registry token expired during the session and could not be refreshed because the current role is denied codeartifact:GetAuthorizationToken; installation only succeeded because this machine already had the tarball cached. An external integrator with no cache and an expired token cannot complete step 1, let alone the first authenticated call.</p>
+      <p class="recommendation"><strong>Recommended change:</strong> Ship a preflight command such as npx @mission_sciences/external-sdk doctor and make it the first quick-start step. It should validate registry reachability and token expiry, print the exact CodeArtifact login command, verify GW_CLIENT_ID/GW_CLIENT_SECRET without printing them, test dev and prod, and emit a ready-to-paste constructor using the environment that authenticated.</p>
+    </div>
+    <div class="finding" data-dimension="timeout_guidance">
+      <strong>Rating: 3</strong> | Severity: medium<br>
+      <em>Artefact: AGENT_SETUP.md §Quick start step 6 and §Notes; typescript-sdk.mdx §Quick start</em><br>
+      <p class="finding-text">The 30-minute default is stated in AGENT_SETUP.md, but the primary developer-docs quick start overrides it to 120_000 without explaining the discrepancy or giving a selection rule. Thirty silent minutes is a poor interactive first-run default: a new integrator cannot tell whether a query is progressing or wedged. My query completed in 164 ms, so the timeout path was not exercised; the docs describe the timedOut shape but leave the integrator to assemble the resume flow.</p>
+      <p class="recommendation"><strong>Recommended change:</strong> Use one recommended first-run timeout in both files (for example 120_000 ms), state when to raise it for large datasets, and add an optional onPoll/progress callback so callers can see status changes. Document one canonical resume snippet that uses query.id with gw.queries.lookup() and show the timedOut handling in both quick starts, not only in notes.</p>
+    </div>
+    <div class="finding" data-dimension="overall_ease_of_use">
+      <strong>Rating: 3</strong> | Severity: medium<br>
+      <em>Artefact: typescript-sdk.mdx §Quick start; AGENT_SETUP.md §Quick start</em><br>
+      <p class="finding-text">Once connectivity and credentials were correct, the SDK was genuinely easy: all seven steps succeeded, the skip-and-advance loop was about ten lines, three dataset_not_found failures were recoverable without special infrastructure, and token handling, polling, and pagination stayed out of the integration code. The score is held down by everything before line one — expired registry auth, no environment discovery, and a first-success query that returned a no-data profile while still looking successful.</p>
+      <p class="recommendation"><strong>Recommended change:</strong> Publish a single copy-paste quickstart.mjs in the package and link it from both docs. It should load the three GW_* variables, fail fast with the missing variable name, run balance → identify → directions → skip/submit/wait → profiles, reject error/no-data profiles as a non-zero exit, and run in CI against the dev tenant so the documented happy path is continuously proven.</p>
+    </div>
+  </section>
+</body>
+</html>

@@ -28,17 +28,17 @@ The harness uses only Node built-ins and the OpenCode CLI binary; no additional 
 ## Running the harness
 
 ```bash
-# Standard run (outputs to ./eval-output/ relative to repo root)
+# Standard run (outputs to .eval/reports/ relative to repo root)
 npm run eval
 
 # Custom output directory
-npx tsx eval/harness.ts --output /tmp/my-eval-run
+npx tsx .eval/harness.ts --output /tmp/my-eval-run
 
 # Custom timeout (seconds, default 1200)
-npx tsx eval/harness.ts --timeout 900
+npx tsx .eval/harness.ts --timeout 900
 
 # Dry run — prints the agent task prompt and exits without launching
-npx tsx eval/harness.ts --dry-run
+npx tsx .eval/harness.ts --dry-run
 ```
 
 ## Expected output
@@ -46,12 +46,13 @@ npx tsx eval/harness.ts --dry-run
 After a successful run, the output directory contains:
 
 ```
-eval-output/
-├── eval-output.html        ← rendered HTML with 7+ sections + critique
-└── eval-report.md          ← findings table + comparison (if prior run exists)
+.eval/reports/
+├── eval-report-v<version>-<timestamp>.html   ← rendered HTML with 7+ sections + critique
+├── eval-report-v<version>-<timestamp>.md     ← findings table + comparison (if prior run exists)
+└── eval-report-previous.md                   ← rotated from prior run (fixed-name legacy path only)
 ```
 
-Open `eval-output.html` in a browser. You should see clearly labelled sections for:
+Open the HTML report in a browser. You should see clearly labelled sections for:
 
 1. **SDK Installation** — `npm install @mission_sciences/external-sdk`
 2. **Account Balance** — `gw.balance()`
@@ -77,9 +78,9 @@ A complete `eval-report.md` must satisfy all of the following:
 
 ```bash
 # Neither file should contain the actual credential values
-grep -c "$GW_CLIENT_ID" eval-output/eval-output.html   # must print 0
-grep -c "$GW_CLIENT_SECRET" eval-output/eval-output.html  # must print 0
-grep -c "$GW_CLIENT_ID" eval-output/eval-report.md     # must print 0
+grep -c "$GW_CLIENT_ID" .eval/reports/eval-report-*.html   # must print 0
+grep -c "$GW_CLIENT_SECRET" .eval/reports/eval-report-*.html  # must print 0
+grep -c "$GW_CLIENT_ID" .eval/reports/eval-report-*.md     # must print 0
 ```
 
 ## Comparison run
@@ -101,6 +102,6 @@ On the second and subsequent runs, `eval-report.md` will contain a "Comparison w
 | Symptom | Likely cause | Fix |
 |---------|-------------|-----|
 | Agent exits immediately with model error | `opencode.json` model ID wrong | Verify `amazon-bedrock/global.amazon.ergo-1.0` is available via `opencode models` |
-| `eval-output.html` missing sections | Agent timed out | Increase `--timeout`; check network latency to External API |
+| `eval-report-*.html` missing sections | Agent timed out | Increase `--timeout`; check network latency to External API |
 | Credential retrieval fails | gw-test-data MCP server not running | Re-launch OpenCode to reload MCP servers |
 | HTML is blank | Agent wrote to wrong path | Check `TMPDIR` permissions; run `--dry-run` to inspect the working directory path |

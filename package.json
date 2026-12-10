@@ -17,7 +17,7 @@
     "dist",
     "README.md",
     "LICENSE",
-    "!eval",
+    "!.eval",
     "!.specify"
   ],
   "scripts": {
@@ -35,8 +35,8 @@
     "contract:check": "node scripts/contract-check.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.eval.json --noEmit",
     "validate": "npm run typecheck && npm run lint && npm test",
-    "eval": "tsx eval/direct.ts",
-    "eval:agent": "tsx eval/harness.ts"
+    "eval": "tsx .eval/direct.ts",
+    "eval:agent": "tsx .eval/harness.ts"
   },
   "keywords": [
     "general-wisdom",

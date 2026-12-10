@@ -1,0 +1,429 @@
+{
+  "exportedAt": "2026-12-09T16:45:00Z",
+  "environment": "production",
+  "apiBaseUrl": "https://external.platform.generalwisdom.com",
+  "issues": {
+    "1_directions_vertical_noise_and_hardcoded_cities": {
+      "summary": "POST /v1/directions for Olive AI (Columbus, Ohio) returned unrelated vertical/foreign scrapers and injected hardcoded example cities (Austin TX, Berlin, Olomouc, Roma, New York NY) into flattenedParameters.",
+      "directionsCalls": [
+        {
+          "missionId": "89a2ee4e-873b-447d-ae85-64dc817c39c1",
+          "correlationId": "5d0c5738-fdfa-4c42-874f-8019ed22cda6",
+          "timestamp": "2026-12-09T16:42:17.119Z",
+          "endpoint": "POST /v1/directions?limit=12",
+          "requestBody": {
+            "entity": {
+              "canonicalId": "gw:organization:01a25b84-2a86-7daa-a2d0-7d98494739ea",
+              "entityType": "organization",
+              "name": "Olive AI"
+            },
+            "prompt": "Tell me about Olive AI, formerly at 99 East Main Street, Columbus Ohio. Include all leadership profiles and images of company executives, to include funding rounds and who invested."
+          }
+        },
+        {
+          "missionId": "89a2ee4e-873b-447d-ae85-64dc817c39c1",
+          "correlationId": "d27631e6-2d3f-4c2b-b5bb-69d54f4e7e6e",
+          "timestamp": "2026-12-09T16:42:20.985Z",
+          "endpoint": "POST /v1/directions?limit=12",
+          "requestBody": {
+            "entity": {
+              "canonicalId": "gw:location:01a25b84-2b87-7b14-bd61-c60930be5a0e",
+              "entityType": "location",
+              "name": "99 East Main Street"
+            },
+            "prompt": "Tell me about Olive AI, formerly at 99 East Main Street, Columbus Ohio. Include all leadership profiles and images of company executives, to include funding rounds and who invested."
+          }
+        },
+        {
+          "missionId": "89a2ee4e-873b-447d-ae85-64dc817c39c1",
+          "correlationId": "a75d1e7c-32a4-49e6-9b21-dfc032390db6",
+          "timestamp": "2026-12-09T16:42:22.165Z",
+          "endpoint": "POST /v1/directions?limit=12",
+          "requestBody": {
+            "entity": {
+              "canonicalId": "gw:location:01a2569e-e4aa-7230-b545-76c8665fab17",
+              "entityType": "location",
+              "name": "Columbus Ohio"
+            },
+            "prompt": "Tell me about Olive AI, formerly at 99 East Main Street, Columbus Ohio. Include all leadership profiles and images of company executives, to include funding rounds and who invested."
+          }
+        }
+      ],
+      "executedNoiseQueries": [
+        {
+          "gwQueryId": "q_893cccca-9f5e-4735-a671-a38696cbe123",
+          "datasetId": "95124dfa-52fa-52c2-9fbe-3651cf1837ed",
+          "datasetName": "Electrician Lead Scraper - Maps Phone Email (Unofficial)",
+          "operationId": "runActor",
+          "parameters": {
+            "locations": [
+              "Austin, TX"
+            ],
+            "searchTerms": [
+              "Olive AI"
+            ],
+            "maxTotalPlaces": 3,
+            "maxPlacesPerQuery": 3,
+            "maxWebsitePagesPerPlace": 3
+          },
+          "recordCount": 0,
+          "timestamp": "2026-12-09T16:43:47.440Z"
+        },
+        {
+          "gwQueryId": "q_b480fdbd-74b7-406e-acc4-f6085576eeb8",
+          "datasetId": "58a1c731-0a92-594c-9f91-c7884d159029",
+          "datasetName": "Google Ads Transparency Scraper — Competitor Ad Spy",
+          "operationId": "runActor",
+          "parameters": {
+            "maxItems": 3,
+            "maxTotalItems": 3,
+            "searchQueries": [
+              "Olive AI"
+            ],
+            "maxAdvertisersPerQuery": 3
+          },
+          "recordCount": 0,
+          "timestamp": "2026-12-09T16:43:54.277Z"
+        },
+        {
+          "gwQueryId": "q_e723567a-ef2b-47ed-8fc8-03b83499e46d",
+          "datasetId": "0fd15ec2-8e70-5505-babd-459795741ff8",
+          "datasetName": "FMCSA Trucking API - DOT Lookup, Carriers & Enrichment",
+          "operationId": "runActor",
+          "parameters": {
+            "maxResults": 3,
+            "companyName": "Olive AI"
+          },
+          "recordCount": 0,
+          "timestamp": "2026-12-09T16:27:52.153Z"
+        },
+        {
+          "gwQueryId": "q_83d6fe82-c5e3-4a3b-84dc-e75b1eaedad9",
+          "datasetId": "774d513c-001c-5a06-a6e5-d3c0ce71951c",
+          "datasetName": "GuideStar / ProPublica Nonprofit Scraper",
+          "operationId": "runActor",
+          "parameters": {
+            "maxPages": 1,
+            "maxResults": 3,
+            "searchQueries": [
+              "Olive AI"
+            ],
+            "maxFilingsPerOrganization": 3
+          },
+          "recordCount": 0,
+          "timestamp": "2026-12-09T16:27:44.622Z"
+        },
+        {
+          "gwQueryId": "q_eaa4f6cc-2c15-4feb-91c1-3f961aa51dc9",
+          "datasetId": "9be88e45-9cc7-5ead-9bea-979d983c4bce",
+          "datasetName": "BBB Scraper — Ratings, Accreditation & Contacts",
+          "operationId": "runActor",
+          "parameters": {
+            "maxResults": 3,
+            "searchKeyword": "Olive AI"
+          },
+          "recordCount": 0,
+          "timestamp": "2026-12-09T16:27:52.327Z"
+        },
+        {
+          "gwQueryId": "q_04b58731-59ef-4b8b-b3d3-2403e6c6be09",
+          "datasetId": "6af77ef8-c456-5e2f-9166-a0988c484f8a",
+          "datasetName": "GlobalSources Supplier Scraper",
+          "operationId": "runActor",
+          "parameters": {
+            "maxSuppliers": 3,
+            "searchKeywords": [
+              "Olive AI"
+            ]
+          },
+          "recordCount": 0,
+          "timestamp": "2026-12-09T15:57:01.879Z"
+        },
+        {
+          "gwQueryId": "q_4f46b8ed-0860-483b-9b12-87a4884ec986",
+          "datasetId": "8fcba38f-9a78-5c06-af84-e68633eb1426",
+          "datasetName": "ImportYeti Scraper — US Customs Importer & Supplier Data",
+          "operationId": "runActor",
+          "parameters": {
+            "searchQueries": [
+              "Olive AI"
+            ],
+            "maxResultsPerQuery": 3
+          },
+          "recordCount": 3,
+          "tokensCost": 4,
+          "timestamp": "2026-12-09T15:56:22.966Z"
+        }
+      ]
+    },
+    "2_identify_address_split": {
+      "summary": "POST /v1/entities/identify splits '99 East Main Street, Columbus Ohio' into two unlinked location entities.",
+      "correlationId": "5a92eced-66ff-4e2e-a557-d19d8ef0d7bd",
+      "timestamp": "2026-12-09T16:42:14.971Z",
+      "endpoint": "POST /v1/entities/identify",
+      "requestBody": {
+        "text": "Tell me about Olive AI, formerly at 99 East Main Street, Columbus Ohio. Include all leadership profiles and images of company executives, to include funding rounds and who invested.",
+        "createMissing": true
+      },
+      "entitiesReturned": [
+        {
+          "mentionText": "Olive AI",
+          "entityType": "organization",
+          "gwId": "gw:organization:01a25b84-2a86-7daa-a2d0-7d98494739ea",
+          "resolved": true
+        },
+        {
+          "mentionText": "99 East Main Street",
+          "entityType": "location",
+          "gwId": "gw:location:01a25b84-2b87-7b14-bd61-c60930be5a0e",
+          "resolved": true
+        },
+        {
+          "mentionText": "Columbus Ohio",
+          "entityType": "location",
+          "gwId": "gw:location:01a2569e-e4aa-7230-b545-76c8665fab17",
+          "resolved": true
+        }
+      ]
+    },
+    "3_company_and_executive_disambiguation_and_duplicate_rows": {
+      "summary": "PDL and GraphIQ exact-name queries returned London UK namesake (Olive AI Limited) and 2024 SF/India voice-AI startup; PDL personSearch also returned duplicate Sojin Lee rows.",
+      "queries": [
+        {
+          "gwQueryId": "q_d07c3e4f-ff85-40ca-9b3b-13bc4cfc59bb",
+          "datasetId": "7eff9615-04a0-41b3-a509-70d4f68dc017",
+          "datasetName": "People Data Labs (Company)",
+          "operationId": "companySearch",
+          "parameters": {
+            "sql": "SELECT * FROM company WHERE name='olive ai'",
+            "size": 8
+          },
+          "recordCount": 2,
+          "tokensCost": 4,
+          "timestamp": "2026-12-09T16:43:31.950Z"
+        },
+        {
+          "gwQueryId": "q_8f8ccaec-67f6-4c8f-a09f-3b4a99127283",
+          "datasetId": "7eff9615-04a0-41b3-a509-70d4f68dc017",
+          "datasetName": "People Data Labs (Leadership & Executives)",
+          "operationId": "personSearch",
+          "parameters": {
+            "sql": "SELECT * FROM person WHERE experience.company.name='olive ai' AND job_title_levels IN ('cxo', 'owner', 'vp')",
+            "size": 8
+          },
+          "recordCount": 8,
+          "tokensCost": 10,
+          "timestamp": "2026-12-09T16:43:31.912Z"
+        },
+        {
+          "gwQueryId": "q_ac4b9ae1-f74a-4c47-8441-c2497484ac48",
+          "datasetId": "6d217936-bb34-4e87-9785-683099892cee",
+          "datasetName": "GraphIQ Organization Search",
+          "operationId": "Search_Organizations_api_v2_organizations_search_post",
+          "parameters": {
+            "limit": 8,
+            "organization": {
+              "name": "Olive AI"
+            }
+          },
+          "recordCount": 2,
+          "tokensCost": 5,
+          "timestamp": "2026-12-09T16:43:31.978Z"
+        }
+      ]
+    },
+    "4_estimate_passed_submit_failed_502_422_and_gw_platform_datasets": {
+      "summary": "Exact request/response traces for masked HTTP 502 (upstream HTTP 422 / 404) errors.",
+      "traces": [
+        {
+          "label": "OpenCorporates runActor (502 masking upstream 422)",
+          "correlationId": "f05b7b6b-bfd3-4e9a-976e-133bcd68b893",
+          "gwRequestId": "IIAE3hR2oAMEaTg=",
+          "timestamp": "2026-12-09T15:56:14.644Z",
+          "endpoint": "POST /v1/queries",
+          "requestBody": {
+            "datasetId": "ee117efb-e1b3-5a79-9316-fcc937072915",
+            "operationId": "runActor",
+            "parameters": {
+              "query": "Olive AI Olive AI 99 East Main Street"
+            },
+            "maxRecords": 5
+          },
+          "responseStatus": 502,
+          "responseBody": {
+            "status": 502,
+            "code": "upstream_error",
+            "detail": "upstream returned HTTP 422",
+            "requestId": "IIAE3hR2oAMEaTg="
+          }
+        },
+        {
+          "label": "LinkedIn Profile Detail runActor (502 masking upstream 422)",
+          "correlationId": "a98348d9-83ba-4264-bfe2-6c68df800c9c",
+          "gwRequestId": "IFaI1i0bIAMESiQ=",
+          "timestamp": "2026-12-08T21:03:26.364Z",
+          "endpoint": "POST /v1/queries",
+          "requestBody": {
+            "datasetId": "214ca0fa-5460-52fa-ac42-88b5600e7273",
+            "operationId": "runActor",
+            "parameters": {
+              "profileUrls": [
+                "https://linkedin.com/in/brian-gallagher-57324237"
+              ]
+            },
+            "maxRecords": 1
+          },
+          "responseStatus": 502,
+          "responseBody": {
+            "status": 502,
+            "code": "upstream_error",
+            "detail": "upstream returned HTTP 422",
+            "requestId": "IFaI1i0bIAMESiQ="
+          }
+        },
+        {
+          "label": "Skip Trace runActor (502 masking upstream 422)",
+          "correlationId": "c398411b-c759-4773-9eb6-daf7f02557b3",
+          "gwRequestId": "IFaBEgUyIAMEaiQ=",
+          "timestamp": "2026-12-08T21:02:36.489Z",
+          "endpoint": "POST /v1/queries",
+          "requestBody": {
+            "datasetId": "5cc5fb67-4fb9-5fbf-9ae6-38d599558b8a",
+            "operationId": "runActor",
+            "parameters": {
+              "name": [
+                "ian gall"
+              ],
+              "max_results": 5
+            },
+            "maxRecords": 5
+          },
+          "responseStatus": 502,
+          "responseBody": {
+            "status": 502,
+            "code": "upstream_error",
+            "detail": "upstream returned HTTP 422",
+            "requestId": "IFaBEgUyIAMEaiQ="
+          }
+        },
+        {
+          "label": "Maigret Username Check runActor (502 masking upstream 422)",
+          "correlationId": "df203902-c6ae-4f63-b692-8d4f8a697732",
+          "gwRequestId": "IFaBGjXSIAMEayw=",
+          "timestamp": "2026-12-08T21:02:36.689Z",
+          "endpoint": "POST /v1/queries",
+          "requestBody": {
+            "datasetId": "270e7e38-155d-5d9b-9b00-6c893fd0fb3f",
+            "operationId": "runActor",
+            "parameters": {
+              "maxItems": 5,
+              "usernames": [
+                "iangall"
+              ]
+            },
+            "maxRecords": 5
+          },
+          "responseStatus": 502,
+          "responseBody": {
+            "status": 502,
+            "code": "upstream_error",
+            "detail": "upstream returned HTTP 422",
+            "requestId": "IFaBGjXSIAMEayw="
+          }
+        },
+        {
+          "label": "gw-platform-datasets estimate (502 masking upstream 404)",
+          "correlationId": "0341e4fc-e2ac-4416-8f19-11beb88a8572",
+          "gwRequestId": "IE7W8jiOIAMEbrw=",
+          "timestamp": "2026-12-08T17:33:19.146Z",
+          "endpoint": "POST /v1/datasets/gw-platform-datasets/queries/estimate",
+          "requestBody": {
+            "operationId": "identifyEntities",
+            "parameters": {
+              "createMissing": false,
+              "text": "Mission Sciences"
+            },
+            "maxRecords": 5
+          },
+          "responseStatus": 502,
+          "responseBody": {
+            "status": 502,
+            "code": "upstream_error",
+            "detail": "upstream returned HTTP 404",
+            "requestId": "IE7W8jiOIAMEbrw="
+          }
+        },
+        {
+          "label": "Vessel entity type not supported in /v1/directions (HTTP 404)",
+          "correlationId": "12bab1d5-7719-4d49-b61b-e4c91777d5f5",
+          "gwRequestId": "IH4oOhdZIAMEbBA=",
+          "timestamp": "2026-12-09T15:05:25.630Z",
+          "endpoint": "POST /v1/directions?limit=12",
+          "responseStatus": 404,
+          "responseBody": {
+            "status": 404,
+            "code": "entity_type_not_supported",
+            "detail": "no direction template for the requested entity type",
+            "requestId": "IH4oOhdZIAMEbBA="
+          }
+        }
+      ]
+    },
+    "5_successful_reference_queries_latest_run": {
+      "missionId": "89a2ee4e-873b-447d-ae85-64dc817c39c1",
+      "queries": [
+        {
+          "gwQueryId": "q_120d7968-6c6d-4c4e-99f5-0667c61b4585",
+          "datasetId": "1584abaf-74ad-4dc7-a7d4-9e3fe775bd76",
+          "operationId": "googleSearch",
+          "parameters": {
+            "q": "\"Olive AI\" 99 East Main Street, Columbus Ohio",
+            "gl": "us",
+            "hl": "en",
+            "num": 8
+          },
+          "recordCount": 8,
+          "tokensCost": 2
+        },
+        {
+          "gwQueryId": "q_f84c1572-92f9-487a-b547-1f2831aff67b",
+          "datasetId": "1584abaf-74ad-4dc7-a7d4-9e3fe775bd76",
+          "operationId": "googleSearch",
+          "parameters": {
+            "q": "\"Olive AI\" Columbus Ohio (CEO OR founder OR leadership OR executives)",
+            "gl": "us",
+            "hl": "en",
+            "num": 8
+          },
+          "recordCount": 8,
+          "tokensCost": 2
+        },
+        {
+          "gwQueryId": "q_c32ee6c7-dd6c-47ba-84c5-489cdbd4ded3",
+          "datasetId": "1584abaf-74ad-4dc7-a7d4-9e3fe775bd76",
+          "operationId": "googleImages",
+          "parameters": {
+            "q": "\"Olive AI\" Columbus Ohio (CEO OR founder OR executive OR leadership)",
+            "gl": "us",
+            "hl": "en"
+          },
+          "recordCount": 8,
+          "tokensCost": 2
+        },
+        {
+          "gwQueryId": "q_54eb5732-69bb-4204-8964-3349245a15f0",
+          "datasetId": "1584abaf-74ad-4dc7-a7d4-9e3fe775bd76",
+          "operationId": "googleSearch",
+          "parameters": {
+            "q": "\"Olive AI\" Columbus Ohio (lawsuit OR sanctions OR enforcement OR SEC OR bankruptcy OR fraud OR investigation)",
+            "gl": "us",
+            "hl": "en",
+            "num": 5
+          },
+          "recordCount": 5,
+          "tokensCost": 2
+        }
+      ]
+    }
+  }
+}

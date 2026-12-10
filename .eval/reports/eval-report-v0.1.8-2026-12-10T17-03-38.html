@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GW External API SDK Integration — SDK v0.1.8 — 2026-12-10</title>
+</head>
+<body>
+<section id="op-install" class="sdk-call">
+  <h2>Install the SDK</h2>
+  <pre class="request">npm install @mission_sciences/external-sdk</pre>
+  <pre class="response">First invocation: npm error code EALLOWSCRIPTS — "--allow-scripts is not allowed in project-scoped installs."
+Cause: workstation-global ~/.npmrc contains allow-scripts=@anthropic-ai/claude-code, which npm 11.16.0 surfaces as a CLI-level allow-scripts value and then rejects for project installs.
+Retry with the env override npm_config_allow_scripts= (empty):
+added 1 package in 666ms
+Installed: @mission_sciences/external-sdk@0.1.8 (ESM-first, CJS build also present, Node 20+ target)</pre>
+  <p class="status">success: SDK installed; the documented install command only succeeded after neutralising a conflicting global npm allow-scripts setting via the npm_config_allow_scripts environment variable.</p>
+</section>
+<section id="op-balance" class="sdk-call">
+  <h2>Account balance</h2>
+  <pre class="request">gw.balance()
+(constructor: {
+  "clientId": "[REDACTED]",
+  "clientSecret": "[REDACTED]",
+  "environment": "dev"
+})</pre>
+  <pre class="response">{
+  "available": 170131342,
+  "reserved": 1062,
+  "total": 170132404
+}</pre>
+  <p class="status">success: Balance call returned successfully.</p>
+</section>
+<section id="op-identify" class="sdk-call">
+  <h2>Identify an entity</h2>
+  <pre class="request">gw.subjects.identify("Elon Musk, CEO of Tesla") // default options</pre>
+  <pre class="response">{
+  "entityCount": 2,
+  "topResult": {
+    "entityType": "person",
+    "attributes": {
+      "mentionText": "Elon Musk",
+      "confidence": 0.5758230090141296,
+      "resolved": true,
+      "gwId": "gw:person:01a0cb81-1525-703d-98fa-645638975bb1",
+      "canonicalId": "gw:person:01a0cb81-1525-703d-98fa-645638975bb1",
+      "name": "elon musk"
+    },
+    "related": []
+  },
+  "subjectMatchesTop": false
+}</pre>
+  <p class="status">success: Resolved 2 entities; top result captured for directions.</p>
+</section>
+<section id="op-directions" class="sdk-call">
+  <h2>Get directions</h2>
+  <pre class="request">gw.directions.forSubject(entity) // entity from step 3</pre>
+  <pre class="response">{
+  "directionStepCount": 69,
+  "totalOptions": 207,
+  "totalReadyOptions": 202,
+  "steps": [
+    {
+      "attribute": "HAS_CANONICAL_ID",
+      "optionCount": 1,
+      "readyCount": 0,
+      "missingInputs": [
+        "nonQueryable"
+      ],
+      "sampleOption": {
+        "ready": false,
+        "missingInputs": [
+          "nonQueryable"
+        ],
+        "inputKeys": [
+          "createMissing",
+          "text"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_NAME",
+      "optionCount": 1,
+      "readyCount": 0,
+      "missingInputs": [
+        "nonQueryable"
+      ],
+      "sampleOption": {
+        "ready": false,
+        "missingInputs": [
+          "nonQueryable"
+        ],
+        "inputKeys": [
+          "createMissing",
+          "text"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_CONFIDENCE_SCORE",
+      "optionCount": 1,
+      "readyCount": 0,
+      "missingInputs": [
+        "nonQueryable"
+      ],
+      "sampleOption": {
+        "ready": false,
+        "missingInputs": [
+          "nonQueryable"
+        ],
+        "inputKeys": [
+          "createMissing",
+          "text"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_ACQUIRED_AT",
+      "optionCount": 5,
+      "readyCount": 5,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "limit",
+          "searchQuery"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_ADDRESS",
+      "optionCount": 5,
+      "readyCount": 5,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "size",
+          "sql"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_AGE",
+      "optionCount": 5,
+      "readyCount": 5,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "maxItems",
+          "maxPages",
+          "queries"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_ALIASES",
+      "optionCount": 5,
+      "readyCount": 5,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "max_results",
+          "name"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_CONFIDENCE_LEVEL",
+      "optionCount": 1,
+      "readyCount": 1,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "maxCandidates",
+          "people"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_CONNECTION_COUNT",
+      "optionCount": 2,
+      "readyCount": 2,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "maxItems",
+          "search"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_CONTRACT_PERIOD",
+      "optionCount": 2,
+      "readyCount": 2,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "maxPlayersPerQuery",
+          "searchQueries"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_COORDINATES",
+      "optionCount": 2,
+      "readyCount": 2,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "size",
+          "sql"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_CREATED_AT",
+      "optionCount": 4,
+      "readyCount": 4,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "maxItems",
+          "search"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_DATE_OF_BIRTH",
+      "optionCount": 5,
+      "readyCount": 5,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "maxResults",
+          "query"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_DEPARTMENT",
+      "optionCount": 1,
+      "readyCount": 1,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "maxListings",
+          "searchQueries"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_DESCRIPTION",
+      "optionCount": 5,
+      "readyCount": 5,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "max_results",
+          "query",
+          "search_depth"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_DISCIPLINARY_HISTORY",
+      "optionCount": 2,
+      "readyCount": 2,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "maxResults",
+          "query"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_DOMINANT_FOOT",
+      "optionCount": 1,
+      "readyCount": 1,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "maxPlayersPerQuery",
+          "searchQueries"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_EDUCATION",
+      "optionCount": 5,
+      "readyCount": 5,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "size",
+          "sql"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_EMAIL_ADDRESS",
+      "optionCount": 5,
+      "readyCount": 5,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "size",
+          "sql"
+        ]
+      }
+    },
+    {
+      "attribute": "HAS_EMPLOYER",
+      "optionCount": 5,
+      "readyCount": 5,
+      "missingInputs": [],
+      "sampleOption": {
+        "ready": true,
+        "missingInputs": [],
+        "inputKeys": [
+          "size",
+        
+… [truncated 14606 chars]</pre>
+  <p class="status">success: Directions returned 69 predicate step(s) with 207 dataset binding option(s).</p>
+</section>
+<section id="op-sources" class="sdk-call">
+  <h2>Browse sources</h2>
+  <pre class="request">gw.sources.search({ entityType: "person" }) // first 3 results</pre>
+  <pre class="response">{
+  "totalReturned": 50,
+  "firstThree": [
+    {
+      "name": "People Data Labs",
+      "status": "active",
+      "credentialMode": "platform"
+    },
+    {
+      "name": "Pinterest Profile Scraper — Pins, Boards &amp; Stats",
+      "status": "active",
+      "credentialMode": "platform"
+    },
+    {
+      "name": "LinkedIn Lead Finder — Sales Navigator-Style Filters",
+      "status": "active",
+      "credentialMode": "platform"
+    }
+  ]
+}</pre>
+  <p class="status">success: Source search returned 50 source(s); showing first 3.</p>
+</section>
+<section id="op-query" class="sdk-call">
+  <h2>Submit and wait for a query</h2>
+  <pre class="request">{
+  "loop": "steps.flatMap(s =&gt; s.options); skip !ready; estimate(); submit(); catch NotFoundError code dataset_not_found -&gt; continue",
+  "wait": "query.wait({ timeout: 120000 })"
+}</pre>
+  <pre class="response">{
+  "queryId": "q_7bb34ce5-6ba5-48a8-907b-6fb9f1140c56",
+  "finalStatus": "completed",
+  "recordCount": 1,
+  "cost": {
+    "estimated": 69,
+    "reserved": 69,
+    "final": 69
+  },
+  "estimatedTokensBeforeSubmit": 69,
+  "readyOptionsTried": 1,
+  "datasetNotFoundSkips": 0,
+  "notReadySkips": 3
+}</pre>
+  <p class="status">success: Query reached terminal status "completed" after 0 dataset_not_found skip(s) and 1 submit attempt(s).</p>
+</section>
+<section id="op-profiles" class="sdk-call">
+  <h2>Read profiles</h2>
+  <pre class="request">for await (const profile of result.profiles()) { profile.plain(); break; }</pre>
+  <pre class="response">{
+  "plain": {
+    "error": "No people found for query \"elon musk\"",
+    "scrapedAt": "2026-12-10T16:21:54.723Z"
+  },
+  "entityType": "unknown"
+}</pre>
+  <p class="status">success: First profile consumed from result.profiles() and rendered with .plain().</p>
+</section>
+<section id="critique" class="sdk-eval">
+<div class="finding" data-dimension="documentation_clarity">
+  <strong>Rating: 4</strong> | Severity: low<br>
+  <em>Artefact: AGENT_SETUP.md §Install and §Quick start; typescript-sdk.mdx §Prerequisites</em><br>
+  <p class="finding-text">AGENT_SETUP.md is close to self-sufficient: one copy-paste block covers install, environment variables, construction, the full identify → directions → query → profiles journey, and the dataset_not_found skip-and-advance loop. The two permitted files nevertheless disagree about installation. typescript-sdk.mdx §Prerequisites says you need "Access to the sdk-packages CodeArtifact repository (configure .npmrc per your onboarding instructions)", while AGENT_SETUP.md says only "npm install @mission_sciences/external-sdk"; in this fresh project the package resolved from the public npm registry with no onboarding instructions at all. More seriously, the documented install command failed outright on the first attempt with npm error EALLOWSCRIPTS ("--allow-scripts is not allowed in project-scoped installs") because the workstation-global ~/.npmrc contained an allow-scripts entry that npm 11.16 surfaces at CLI level. Neither file contains a single line of install troubleshooting, so a new integrator hits a hard stop before any SDK code runs.</p>
+  <p class="recommendation"><strong>Recommended change:</strong> Add an "Install troubleshooting" subsection to AGENT_SETUP.md that documents the npm 11.6+ allow-scripts failure and the exact workaround (npm_config_allow_scripts= npm install @mission_sciences/external-sdk), and reconcile typescript-sdk.mdx §Prerequisites with AGENT_SETUP.md by stating unambiguously whether @mission_sciences/external-sdk is installed from public npm or from the sdk-packages CodeArtifact repository.</p>
+</div>
+<div class="finding" data-dimension="example_accuracy">
+  <strong>Rating: 3</strong> | Severity: high<br>
+  <em>Artefact: AGENT_SETUP.md §Core workflow (entities/subject comments and forSubject call); typescript-sdk.mdx §Quick start</em><br>
+  <p class="finding-text">The flagship example is factually wrong about entity ordering. Both files claim "entities — all resolved entities, ranked by confidence" and "subject — highest-confidence entity (convenience)", then use entities[0] as the subject. Observed behaviour for gw.subjects.identify("Elon Musk, CEO of Tesla"): entities = [person "elon musk" (confidence 0.5758), organization "Tesla" (confidence 0.9122)] while subject = the Tesla organization (confidence 0.9122). entities[0] is therefore NOT the highest-confidence entity, and entities is not confidence-ranked at all. Following the quick start literally selects the lower-confidence person; our run did exactly that and the resulting query returned status "completed" with a single record whose payload was an error: No people found for query "elon musk". The remaining examples (estimate/submit, wait, profiles, sources fields, balance destructuring, typed error classes) matched observed behaviour.</p>
+  <p class="recommendation"><strong>Recommended change:</strong> In both quick starts, replace `const subject = entities[0]` with `const { subject } = await gw.subjects.identify(...)` (the convenience field the docs already promise), correct the entities comment to describe the real ordering (mention order as returned by the API), and add a note that blindly indexing entities[0] can select a lower-confidence mention.</p>
+</div>
+<div class="finding" data-dimension="error_message_quality">
+  <strong>Rating: 3</strong> | Severity: medium<br>
+  <em>Artefact: typescript-sdk.mdx §Error handling; AGENT_SETUP.md §Recovering from dataset_not_found and §Notes</em><br>
+  <p class="finding-text">The typed-error surface is genuinely actionable: NotFoundError with code === "dataset_not_found" is documented precisely, and every error is said to carry .code, .status and .requestId. However, the most consequential failure mode we observed is not documented as an error at all. The query finished with status "completed" and recordCount 1, yet the only profile was { "error": "No people found for query \"elon musk\"", "scrapedAt": ... } with entityType "unknown". Nothing in either permitted file warns that a terminal "completed" status can carry a no-match error payload with an unknown entity type, so the documented happy-path loop reports success for an empty investigation. The docs describe thrown errors well but say nothing about in-band error records.</p>
+  <p class="recommendation"><strong>Recommended change:</strong> Add a "No-match results" subsection to typescript-sdk.mdx §Error handling that shows the exact observed payload, instructs integrators to check profile.entityType === "unknown" and for an "error" key in profile.plain() before treating a completed query as a success, and clarifies how status/recordCount should be interpreted when the only record is a no-match payload.</p>
+</div>
+<div class="finding" data-dimension="auth_flow">
+  <strong>Rating: 4</strong> | Severity: low<br>
+  <em>Artefact: AGENT_SETUP.md §Environment variables required and §Configuration reference; typescript-sdk.mdx §Quick start</em><br>
+  <p class="finding-text">There is no token code to write: passing clientId/clientSecret to the constructor produced a successful authenticated gw.balance() on the first attempt, with renewal and back-off handled automatically. The friction is environmental rather than protocol-level. "Environment variables required" lists only GW_CLIENT_ID and GW_CLIENT_SECRET, yet the canonical constructor reads a third variable, GW_ENVIRONMENT, and defaults it to "prod" while warning that credentials are environment-scoped. An integrator holding dev credentials who copies the two-variable setup verbatim will fail the first authenticated call with invalid_client; this workspace only worked because GW_ENVIRONMENT=dev was already set. Neither file gives a way to discover which environment issued credentials belong to.</p>
+  <p class="recommendation"><strong>Recommended change:</strong> List GW_ENVIRONMENT in AGENT_SETUP.md §Environment variables required (with the default "prod" and its failure mode), and add a concrete first-call troubleshooting line to §Configuration reference, for example: "invalid_client with both credentials set means the environment is wrong — retry with environment: 'dev' before rotating credentials."</p>
+</div>
+<div class="finding" data-dimension="timeout_guidance">
+  <strong>Rating: 5</strong> | Severity: low<br>
+  <em>Artefact: AGENT_SETUP.md §Quick start step 6 and §Notes; typescript-sdk.mdx §Quick start</em><br>
+  <p class="finding-text">This is the best-documented operational concern in either file. The 30-minute default is stated, 120_000 ms is recommended for interactive sessions, raising it for large datasets is explicit, the timedOut return shape (timedOut, lastStatus, reservedTokens) is described, and recovery via gw.queries.lookup(id) is given. Polling cadence (pollAfterSeconds) is also explained. Our query reached "completed" comfortably inside the documented 120 s interactive window, and the guidance required no guesswork. The only discoverability nit is that the 30-minute default lives in §Notes rather than next to the wait() call a skimmer copies.</p>
+  <p class="recommendation"><strong>Recommended change:</strong> Repeat the default in one sentence directly above the first query.wait() call in each quick start ("wait() defaults to 30 min; we pass 120_000 for interactive sessions — see §Notes for resume semantics") so the copied snippet is self-explanatory.</p>
+</div>
+<div class="finding" data-dimension="overall_ease_of_use">
+  <strong>Rating: 3</strong> | Severity: medium<br>
+  <em>Artefact: AGENT_SETUP.md (end-to-end) with typescript-sdk.mdx §Quick start</em><br>
+  <p class="finding-text">The happy path is genuinely short: credentials to a rendered profile took one session and roughly 50 lines, with no auth, retry, polling, or pagination code, and the skip-and-advance loop is specified precisely enough that the "do not stop on the first 404" requirement is trivially satisfied. What prevents a higher rating is silent wrongness rather than missing features: the quick start selects a lower-confidence entity because entities are not ordered as claimed, a "completed" query can contain only a no-match error record, and the install can fail on npm 11 before any code runs. A first-time integrator can finish with a green-looking transcript and an empty investigation, with no documentation warning that this outcome is possible.</p>
+  <p class="recommendation"><strong>Recommended change:</strong> Make both quick starts defensive and self-verifying: select the documented `subject` convenience field instead of entities[0], and after wait() assert that at least one profile has a known entityType and no top-level "error" key before printing success. Add a "What success looks like" block showing the exact expected console output for the Elon Musk example so integrators can diff their run against a known-good transcript.</p>
+</div>
+</section>
+</body>
+</html>

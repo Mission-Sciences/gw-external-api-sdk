@@ -15,7 +15,7 @@ npm run eval
 npm run eval -- --help
 ```
 
-Output is written to `eval-output/eval-output.html` and `eval-output/eval-report.md`.
+Output is written to `.eval/reports/eval-report-<version>-<timestamp>.html` and `.eval/reports/eval-report-<version>-<timestamp>.md`.
 
 ## Full validation guide
 
@@ -25,6 +25,6 @@ See [`.specify/specs/064-sdk-agent-eval/quickstart.md`](../.specify/specs/064-sd
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--output <dir>` | `./eval-output` | Directory for output files |
+| `--output <dir>` | `.eval/reports` | Directory for output files |
 | `--timeout <sec>` | `1200` (20 min) | Agent execution ceiling |
 | `--dry-run` | — | Print the composed task prompt and exit |

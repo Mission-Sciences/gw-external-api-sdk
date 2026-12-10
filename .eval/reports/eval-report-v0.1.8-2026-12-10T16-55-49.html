@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GW External API SDK Integration — SDK v0.1.8 — 2026-12-10</title>
+</head>
+<body>
+  <!-- SDK OUTPUT GOES HERE -->
+
+<section id="op-install" class="sdk-call">
+  <h2>Install the SDK</h2>
+  <pre class="request">npm install @mission_sciences/external-sdk</pre>
+  <pre class="response">{
+  "installed": true,
+  "package": "@mission_sciences/external-sdk",
+  "version": "0.1.8",
+  "node": "v24.11.1",
+  "note": "Install initially failed with EALLOWSCRIPTS because npm_config_allow_scripts was inherited from the parent npm lifecycle; re-running with that single env var unset succeeded (1 package added)."
+}</pre>
+  <p class="status">success: SDK installed successfully from the project-scoped registry in .npmrc.</p>
+</section>
+
+<section id="op-balance" class="sdk-call">
+  <h2>Account balance</h2>
+  <pre class="request">const { available, reserved, total } = await gw.balance();</pre>
+  <pre class="response">{
+  "name": "AuthError",
+  "message": "Token exchange failed (400) [env: prod]: {\"error\":\"invalid_client\"}. Credentials are environment-scoped. If these credentials were issued for 'dev', set environment: 'dev'.",
+  "code": "TOKEN_EXCHANGE_FAILED",
+  "status": 400
+}</pre>
+  <p class="status">error: balance() failed: Token exchange failed (400) [env: prod]: {"error":"invalid_client"}. Credentials are environment-scoped. If these credentials were issued for 'dev', set environment: 'dev'.</p>
+</section>
+
+<section id="op-identify" class="sdk-call">
+  <h2>Identify an entity</h2>
+  <pre class="request">const { entities, subject } = await gw.subjects.identify("Elon Musk, CEO of Tesla"); // default options</pre>
+  <pre class="response">{
+  "name": "AuthError",
+  "message": "Token exchange failed (400) [env: prod]: {\"error\":\"invalid_client\"}. Credentials are environment-scoped. If these credentials were issued for 'dev', set environment: 'dev'.",
+  "code": "TOKEN_EXCHANGE_FAILED",
+  "status": 400
+}</pre>
+  <p class="status">error: identify() failed: Token exchange failed (400) [env: prod]: {"error":"invalid_client"}. Credentials are environment-scoped. If these credentials were issued for 'dev', set environment: 'dev'.</p>
+</section>
+
+<section id="op-directions" class="sdk-call">
+  <h2>Get directions</h2>
+  <pre class="request">const steps = await gw.directions.forSubject(entity); // entity = top result from identify()</pre>
+  <pre class="response">{
+  "name": "Error",
+  "message": "No entity available from step 3"
+}</pre>
+  <p class="status">error: directions.forSubject() failed: No entity available from step 3</p>
+</section>
+
+<section id="op-sources" class="sdk-call">
+  <h2>Browse sources</h2>
+  <pre class="request">const sources = await gw.sources.search({ entityType: "person" });</pre>
+  <pre class="response">{
+  "name": "AuthError",
+  "message": "Token exchange failed (400) [env: prod]: {\"error\":\"invalid_client\"}. Credentials are environment-scoped. If these credentials were issued for 'dev', set environment: 'dev'.",
+  "code": "TOKEN_EXCHANGE_FAILED",
+  "status": 400
+}</pre>
+  <p class="status">error: sources.search() failed: Token exchange failed (400) [env: prod]: {"error":"invalid_client"}. Credentials are environment-scoped. If these credentials were issued for 'dev', set environment: 'dev'.</p>
+</section>
+
+<section id="op-query" class="sdk-call">
+  <h2>Submit and wait for a query</h2>
+  <pre class="request">Skip-and-advance loop over steps.flatMap(s =&gt; s.options), then query.wait({ timeout: 120000 })</pre>
+  <pre class="response">{
+  "name": "Error",
+  "message": "No directions available from step 4"
+}</pre>
+  <p class="status">error: Query step failed: No directions available from step 4</p>
+</section>
+
+<section id="op-profiles" class="sdk-call">
+  <h2>Read profiles</h2>
+  <pre class="request">for await (const profile of result.profiles()) { console.log(profile.plain()); break; }</pre>
+  <pre class="response">{
+  "name": "Error",
+  "message": "No completed query result available from step 6"
+}</pre>
+  <p class="status">error: profiles() failed: No completed query result available from step 6</p>
+</section>
+</body>
+</html>

@@ -121,16 +121,17 @@ function findingsTable(findings: EvalFinding[]): string {
   return [header, ...rows].join('\n');
 }
 
-export async function writeReport(report: EvalReport, outputDir: string): Promise<void> {
-  const reportPath = join(outputDir, 'eval-report.md');
+export async function writeReport(report: EvalReport, outputDir: string, reportPath?: string): Promise<void> {
+  const resolvedReportPath = reportPath ?? join(outputDir, 'eval-report.md');
   const previousPath = join(outputDir, 'eval-report-previous.md');
 
-  // Rotate previous report.
+  // Rotate previous report (only for the legacy fixed-name path).
   let previousMarkdown: string | null = null;
-  if (existsSync(reportPath)) {
+  const legacyPath = join(outputDir, 'eval-report.md');
+  if (!reportPath && existsSync(legacyPath)) {
     // Normal case: rotate existing current report to previous.
-    previousMarkdown = readFileSync(reportPath, 'utf8');
-    renameSync(reportPath, previousPath);
+    previousMarkdown = readFileSync(legacyPath, 'utf8');
+    renameSync(legacyPath, previousPath);
   } else if (existsSync(previousPath)) {
     // Comparison report was pre-staged as eval-report-previous.md directly.
     previousMarkdown = readFileSync(previousPath, 'utf8');
@@ -178,7 +179,7 @@ export async function writeReport(report: EvalReport, outputDir: string): Promis
     }
   }
 
-  writeFileSync(reportPath, lines.join('\n') + '\n');
+  writeFileSync(resolvedReportPath, lines.join('\n') + '\n');
 }
 
 // ---------------------------------------------------------------------------

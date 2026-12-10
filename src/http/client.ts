@@ -289,6 +289,15 @@ export class HttpClient {
         }
         throw new AuthError(safeMessage, code, 403, requestId ?? undefined);
       case 404:
+        if (code === 'dataset_not_found') {
+          throw new NotFoundError(
+            'This dataset is not externally queryable in this environment. ' +
+              'Advance to the next ready direction binding.',
+            code,
+            404,
+            requestId ?? undefined,
+          );
+        }
         throw new NotFoundError(safeMessage, code, 404, requestId ?? undefined);
       case 409:
         if (code === 'results_too_large') {

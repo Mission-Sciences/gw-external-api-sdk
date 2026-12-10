@@ -323,7 +323,7 @@ describe('queries.submit', () => {
         if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
         if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
         if (url.includes('/v1/queries') && !url.includes('/v1/queries/')) {
-          return Promise.resolve(notFoundWithCode('dataset_not_found', 'Dataset is not externally queryable'));
+          return Promise.resolve(notFoundWithCode('dataset_not_found', 'dataset not found: internal-name'));
         }
         return Promise.resolve(ok({}));
       }),
@@ -336,6 +336,9 @@ describe('queries.submit', () => {
     expect(err).toBeInstanceOf(NotFoundError);
     expect((err as InstanceType<typeof NotFoundError>).code).toBe('dataset_not_found');
     expect((err as InstanceType<typeof NotFoundError>).status).toBe(404);
+    // message should not expose internal service names
+    expect((err as InstanceType<typeof NotFoundError>).message).not.toContain('internal-name');
+    expect((err as InstanceType<typeof NotFoundError>).message).toContain('not externally queryable');
   });
 
   it('throws NotFoundError with code entity_not_found when the entity does not exist', async () => {

@@ -17,7 +17,6 @@ npm install @mission_sciences/external-sdk
 
 GW_CLIENT_ID     — your service-account client ID
 GW_CLIENT_SECRET — your service-account client secret
-GW_ENVIRONMENT   — 'prod' or 'dev' (must match the environment the credentials were issued for)
 
 Both credentials are issued from the General Wisdom platform and are **environment-scoped** —
 dev credentials only work against dev, prod credentials only work against prod. They must
@@ -32,7 +31,7 @@ import { GeneralWisdom, NotFoundError } from '@mission_sciences/external-sdk';
 const gw = new GeneralWisdom({
   clientId: process.env.GW_CLIENT_ID!,
   clientSecret: process.env.GW_CLIENT_SECRET!,
-  environment: (process.env.GW_ENVIRONMENT ?? 'prod') as 'prod' | 'dev',
+  environment: (process.env.GW_ENVIRONMENT ?? 'prod') as 'prod' | 'dev', // default: 'prod'
   // retries: 3 (default) — automatic back-off on 429s
   // budget: { perQuery: 500 } — optional per-query token ceiling
 });

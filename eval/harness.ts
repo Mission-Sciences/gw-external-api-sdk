@@ -219,24 +219,29 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  // Gate B: The first completed profile's plain() must not return only {"error": ...}.
+  // Gate B: The first completed profile's plain() must not contain an "error" key.
   //   The agent records the profiles result under id "op-profiles". If the responseSummary
-  //   is a JSON object whose sole key is "error", the SDK is returning an error shape
-  //   instead of profile data.
+  //   parses as a JSON object that contains an "error" key, the first profile is a dataset
+  //   error envelope rather than usable person data.
   const profileCall = sdkCalls.find((c) => c.operationId === 'op-profiles');
   if (profileCall) {
     const response = profileCall.responseSummary.trim();
     try {
+      // Handle both direct plain() output and wrapped shapes the agent may produce.
       const parsed = JSON.parse(response) as unknown;
+      const plainObj: unknown =
+        parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) &&
+        'plain' in (parsed as Record<string, unknown>)
+          ? (parsed as Record<string, unknown>)['plain']
+          : parsed;
       if (
-        parsed !== null &&
-        typeof parsed === 'object' &&
-        !Array.isArray(parsed) &&
-        Object.keys(parsed as Record<string, unknown>).length === 1 &&
-        'error' in (parsed as Record<string, unknown>)
+        plainObj !== null &&
+        typeof plainObj === 'object' &&
+        !Array.isArray(plainObj) &&
+        'error' in (plainObj as Record<string, unknown>)
       ) {
-        console.error('\n[harness] EVAL GATE FAILED: First profile plain() returned only {"error": ...}.');
-        console.error(`  op-profiles response: ${response}`);
+        console.error('\n[harness] EVAL GATE FAILED: First profile plain() contains an "error" key — dataset returned an error envelope, not person data.');
+        console.error(`  op-profiles response: ${response.slice(0, 300)}`);
         process.exit(1);
       }
     } catch {

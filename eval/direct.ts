@@ -68,19 +68,19 @@ try {
   process.exit(1);
 }
 
-// Step 3: submit with skip-and-advance
-console.log('[direct-eval] Submitting query (skip-and-advance on dataset_not_found)…');
-let query: Awaited<ReturnType<typeof gw.queries.submit>> | null = null;
+// Step 3: submit with skip-and-advance — also skip bindings whose results are error envelopes
+console.log('[direct-eval] Submitting query (skip-and-advance on dataset_not_found and error results)…');
 let skipped = 0;
-let submitted = false;
+let errorResults = 0;
+let gatePass = false;
 
 for (const option of steps.flatMap(s => s.options)) {
   if (!option.ready) continue;
+
+  let query: Awaited<ReturnType<typeof gw.queries.submit>>;
   try {
     query = await option.submit();
-    submitted = true;
     console.log(`[direct-eval] Submitted queryId=${query.id} (skipped ${skipped} dataset_not_found)`);
-    break;
   } catch (err) {
     if (err instanceof NotFoundError && err.code === 'dataset_not_found') {
       skipped++;
@@ -89,45 +89,51 @@ for (const option of steps.flatMap(s => s.options)) {
     console.error('[direct-eval] Submit failed with unexpected error:', (err as Error).message);
     process.exit(1);
   }
-}
 
-if (!submitted || !query) {
-  console.error(`[direct-eval] GATE FAILED: All ${skipped} ready bindings returned dataset_not_found — no binding is externally queryable.`);
-  process.exit(1);
-}
-
-// Step 4: wait for result
-console.log('[direct-eval] Waiting for query result…');
-const result = await query.wait({ timeout: 180_000 });
-if ('timedOut' in result) {
-  console.error(`[direct-eval] GATE FAILED: Query timed out (status: ${result.lastStatus})`);
-  process.exit(1);
-}
-console.log(`[direct-eval] Query completed (status: ${result.status}, records: ${result.recordCount})`);
-
-// Step 5: read first profile
-console.log('[direct-eval] Reading first profile…');
-let gatePass = false;
-for await (const profile of result.profiles()) {
-  const plain = profile.plain();
-  const keys = Object.keys(plain);
-  if (keys.length === 1 && keys[0] === 'error') {
-    console.error(`[direct-eval] GATE FAILED: First profile plain() returned error envelope: ${JSON.stringify(plain)}`);
-    process.exit(1);
+  // Step 4: wait for result
+  const result = await query.wait({ timeout: 180_000 });
+  if ('timedOut' in result) {
+    console.error(`[direct-eval] Query timed out (status: ${result.lastStatus}) — advancing to next binding`);
+    continue;
   }
-  console.log(`[direct-eval] First profile: entityType=${profile.entityType} keys=${keys.slice(0, 5).join(',')}`);
-  gatePass = true;
-  break;
+  console.log(`[direct-eval] Query completed (status: ${result.status}, records: ${result.recordCount})`);
+
+  if (result.recordCount === 0) {
+    console.log('[direct-eval] No profiles (zero records) — query completed with empty result set. Gate passes.');
+    gatePass = true;
+    break;
+  }
+
+  // Step 5: check first profile
+  let hadProfile = false;
+  for await (const profile of result.profiles()) {
+    const plain = profile.plain();
+    if ('error' in plain) {
+      console.log(`[direct-eval] First profile is an error envelope, advancing to next binding: ${JSON.stringify(plain).slice(0, 120)}`);
+      errorResults++;
+      hadProfile = true;
+      break;
+    }
+    const keys = Object.keys(plain);
+    console.log(`[direct-eval] First profile: entityType=${profile.entityType} keys=${keys.slice(0, 5).join(',')}`);
+    gatePass = true;
+    hadProfile = true;
+    break;
+  }
+
+  if (gatePass) break;
+  if (!hadProfile) {
+    console.log('[direct-eval] profiles() returned no items — advancing to next binding');
+  }
 }
 
 if (!gatePass) {
-  // No profiles at all — dataset returned 0 records. This is acceptable if status is 'completed'.
-  if (result.recordCount === 0) {
-    console.log('[direct-eval] No profiles (zero records) — query completed with empty result set. Gate passes.');
+  if (skipped + errorResults === 0) {
+    console.error('[direct-eval] GATE FAILED: No ready bindings were available.');
   } else {
-    console.error('[direct-eval] GATE FAILED: profiles() iterator returned no items despite non-zero recordCount.');
-    process.exit(1);
+    console.error(`[direct-eval] GATE FAILED: Tried all ready bindings — ${skipped} dataset_not_found, ${errorResults} error result(s), none returned usable person data.`);
   }
+  process.exit(1);
 }
 
 console.log('[direct-eval] GATE PASSED ✓');

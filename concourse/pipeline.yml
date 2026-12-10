@@ -28,17 +28,7 @@ resources:
     uri: git@ssh.bitbucket.org:ghostdogbase/gw-external-api-sdk.git
     branch: main
     private_key: ((bitbucket-ssh-deploy-key))
-- name: gw-external-api-sdk-github
-  type: git
-  icon: github
-  # Push-only mirror — never polled, only pushed to by sync-to-github.
-  # Requires: /gw-pipeline/github-sdk-pat in SSM (SecureString).
-  # Fine-grained PAT with Repository > Contents: Read and write on
-  # Mission-Sciences/gw-external-api-sdk only.
-  check_every: never
-  source:
-    uri: https://oauth2:((github-sdk-pat))@github.com/Mission-Sciences/gw-external-api-sdk.git
-    branch: main
+    fetch_tags: true
 - name: gw-external-api-sdk-pr
   type: pull-request
   icon: source-pull
@@ -303,6 +293,30 @@ jobs:
             rc=0
           fi
           exit $rc
+  - task: create-version-tag
+    config:
+      platform: linux
+      image_resource:
+        type: registry-image
+        source: *pipeline-image-source
+      inputs:
+      - name: gw-external-api-sdk-built
+      outputs:
+      - name: version-info
+      run:
+        path: sh
+        args:
+        - -exc
+        - |
+          VERSION=$(node -p "require('./gw-external-api-sdk-built/package.json').version")
+          echo "$VERSION" > version-info/version.txt
+          echo "Tagging commit as v$VERSION"
+  - put: gw-external-api-sdk
+    params:
+      repository: gw-external-api-sdk-built
+      tag: version-info/version.txt
+      tag_prefix: "v"
+      only_tag: true
   on_success:
     task: notify-success
     config:
@@ -358,9 +372,57 @@ jobs:
   - get: gw-external-api-sdk
     trigger: true
     passed: [build-and-publish]
-  - put: gw-external-api-sdk-github
-    params:
-      repository: gw-external-api-sdk
+  - task: push-to-github
+    config:
+      platform: linux
+      image_resource:
+        type: registry-image
+        source: *pipeline-image-source
+      inputs:
+      - name: gw-external-api-sdk
+      params:
+        GITHUB_PAT: ((github-sdk-pat))
+      run:
+        path: sh
+        args:
+        - -exc
+        - |
+          VERSION=$(node -p "require('./gw-external-api-sdk/package.json').version")
+          TAG="v$VERSION"
+          GITHUB_URL="https://oauth2:${GITHUB_PAT}@github.com/Mission-Sciences/gw-external-api-sdk.git"
+
+          cd gw-external-api-sdk
+
+          # Push main branch to GitHub mirror
+          git push "$GITHUB_URL" HEAD:refs/heads/main
+
+          # Push the version tag if present in this working copy
+          if git rev-parse --verify "refs/tags/$TAG" >/dev/null 2>&1; then
+            git push "$GITHUB_URL" "refs/tags/$TAG"
+            echo "Pushed tag $TAG to GitHub"
+          else
+            echo "Warning: tag $TAG not found — skipping tag push"
+          fi
+
+          # Create a GitHub release for this tag (idempotent: 422 = already exists)
+          set +e
+          curl -sf -X POST \
+            -H "Authorization: token ${GITHUB_PAT}" \
+            -H "Accept: application/vnd.github.v3+json" \
+            https://api.github.com/repos/Mission-Sciences/gw-external-api-sdk/releases \
+            -d "{\"tag_name\":\"${TAG}\",\"name\":\"${TAG}\",\"body\":\"Install: \`npm install @mission_sciences/external-sdk@${VERSION}\`\",\"draft\":false,\"prerelease\":false}" \
+            > /tmp/release.json 2>&1
+          RELEASE_RC=$?
+          set -e
+
+          if [ $RELEASE_RC -eq 0 ]; then
+            echo "GitHub release $TAG created"
+          elif grep -q '"already_exists"' /tmp/release.json 2>/dev/null; then
+            echo "GitHub release $TAG already exists — OK"
+          else
+            cat /tmp/release.json
+            exit $RELEASE_RC
+          fi
   on_success:
     task: notify-success
     config:

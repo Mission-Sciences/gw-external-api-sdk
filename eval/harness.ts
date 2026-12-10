@@ -15,6 +15,7 @@
 import { mkdirSync, mkdtempSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
+import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { getE2eCredentials } from './lib/credentials.js';
@@ -31,14 +32,15 @@ const __dirname = dirname(__filename);
 
 function parseArgs(argv: string[]): { outputDir: string; timeoutMs: number; dryRun: boolean } {
   const args = argv.slice(2);
-  let outputDir = resolve('eval-output');
+  // Default output dir is eval/reports/ relative to the SDK root (gitignored).
+  let outputDir = resolve(dirname(__filename), '..', 'reports');
   let timeoutMs = 1200 * 1000; // 20 min
   let dryRun = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--output' || arg === '-o') {
-      outputDir = resolve(args[++i] ?? 'eval-output');
+      outputDir = resolve(args[++i] ?? outputDir);
     } else if (arg === '--timeout') {
       const secs = parseInt(args[++i] ?? '1200', 10);
       timeoutMs = isNaN(secs) ? timeoutMs : secs * 1000;
@@ -137,7 +139,6 @@ async function main(): Promise<void> {
   mkdirSync(outputDir, { recursive: true });
   const workDir = mkdtempSync(join(tmpdir(), 'gw-eval-'));
   const outputHtmlPath = join(workDir, 'index.html');
-  const finalHtmlPath = join(outputDir, 'eval-output.html');
 
   console.log(`[harness] Working directory: ${workDir}`);
   console.log(`[harness] Output directory:  ${outputDir}`);
@@ -148,6 +149,10 @@ async function main(): Promise<void> {
   // 3. Run the agent.
   const runId = crypto.randomUUID();
   const timestamp = new Date().toISOString();
+  // Version-stamped filename: eval-report-v0.1.8-2026-12-10T14-00-00.html
+  const stamp = `v${pkg.version}-${timestamp.replace(/:/g, '-').slice(0, 19)}`;
+  const finalHtmlPath = join(outputDir, `eval-report-${stamp}.html`);
+  const finalMdPath = join(outputDir, `eval-report-${stamp}.md`);
   const { completed, durationMs, agentLogPath } = await runAgent({
     sdkDocsPath,
     devDocsPath,
@@ -162,9 +167,15 @@ async function main(): Promise<void> {
   );
   console.log(`[harness] Agent log: ${agentLogPath}`);
 
-  // 4. Copy HTML output (even if partial).
+  // 4. Copy HTML output (even if partial), injecting version into the title.
   if (existsSync(outputHtmlPath)) {
-    copyFileSync(outputHtmlPath, finalHtmlPath);
+    const rawHtml = readFileSync(outputHtmlPath, 'utf8');
+    const versionedHtml = rawHtml.replace(
+      /<title>([^<]*)<\/title>/,
+      `<title>$1 — SDK v${pkg.version} — ${timestamp.slice(0, 10)}</title>`,
+    );
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(finalHtmlPath, versionedHtml);
     console.log(`[harness] HTML output: ${finalHtmlPath}`);
   } else {
     console.warn('[harness] No HTML output produced by agent.');
@@ -186,13 +197,13 @@ async function main(): Promise<void> {
     findings,
   };
 
-  // 6. Write eval-report.md.
-  await writeReport(report, outputDir);
-  console.log(`[harness] Report: ${join(outputDir, 'eval-report.md')}`);
+  // 6. Write eval-report.md (version-stamped filename).
+  await writeReport(report, outputDir, finalMdPath);
+  console.log(`[harness] Report: ${finalMdPath}`);
 
   // 7. Credential safety assertion.
   assertNoCredentialsInFile(finalHtmlPath, clientId, clientSecret);
-  assertNoCredentialsInFile(join(outputDir, 'eval-report.md'), clientId, clientSecret);
+  assertNoCredentialsInFile(finalMdPath, clientId, clientSecret);
 
   // 8. Exit-gate checks (K-T02).
   //
@@ -258,6 +269,16 @@ async function main(): Promise<void> {
   }
 
   console.log(`\n[harness] Done. SDK calls recorded: ${sdkCalls.length}. Findings: ${findings.length}.`);
+  console.log(`[harness] HTML report: ${finalHtmlPath}`);
+
+  // 11. Open the HTML report in the default browser.
+  const openCmd = process.platform === 'win32' ? `start "" "${finalHtmlPath}"`
+    : process.platform === 'darwin' ? `open "${finalHtmlPath}"`
+    : `xdg-open "${finalHtmlPath}"`;
+  exec(openCmd, (err) => {
+    if (err) console.warn(`[harness] Could not open browser: ${err.message}`);
+  });
+
   if (!completed) {
     console.warn('[harness] WARNING: Agent did not complete within timeout.');
     process.exitCode = 1;

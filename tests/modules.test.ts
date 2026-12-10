@@ -583,6 +583,166 @@ describe('QueryResult.profiles', () => {
     expect(p.gwId).toBe('gw:org:999');
     expect(p.entityType).toBe('organization');
   });
+
+  // ---- isErrorEnvelope() ----
+
+  it('isErrorEnvelope() returns true for a billing_eligible:false error envelope', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/results')) {
+          return Promise.resolve(ok({
+            queryId: 'qry_err',
+            results: [
+              {
+                status: 'not_covered',
+                error_class: 'owner_search_requires_county',
+                error: 'owner-search-requires-county: statewide owner search requires a county',
+                billing_eligible: false,
+                owner_name: null,
+                parcel_id: null,
+              },
+            ],
+          }));
+        }
+        return Promise.resolve(ok({
+          queryId: 'qry_err', status: 'completed', tokensReserved: 9,
+          tokensCost: 9, recordCount: 1, submittedAt: new Date().toISOString(),
+        }));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const query = await gw.queries.lookup('qry_err');
+    const result = await query.wait();
+    if ('timedOut' in result) throw new Error('Unexpected timeout');
+
+    const profiles: unknown[] = [];
+    for await (const profile of result.profiles()) profiles.push(profile);
+
+    expect(profiles).toHaveLength(1);
+    const p = profiles[0] as { isErrorEnvelope: () => boolean; plain: () => Record<string, unknown>; gwId: unknown; entityType: string };
+    expect(p.isErrorEnvelope()).toBe(true);
+    // plain() still contains the full error payload so callers can inspect it
+    expect(p.plain()['billing_eligible']).toBe(false);
+    expect(typeof p.plain()['error']).toBe('string');
+    // graceful fallbacks for missing platform identity fields
+    expect(p.gwId).toBeUndefined();
+    expect(p.entityType).toBe('unknown');
+  });
+
+  it('isErrorEnvelope() returns false for a normal data record', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/results')) {
+          return Promise.resolve(ok({
+            queryId: 'qry_normal',
+            results: [
+              { parcel_id: 'VA-001', assessed_value: 350000, billing_eligible: true },
+            ],
+          }));
+        }
+        return Promise.resolve(ok({
+          queryId: 'qry_normal', status: 'completed', tokensReserved: 5,
+          tokensCost: 5, recordCount: 1, submittedAt: new Date().toISOString(),
+        }));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const query = await gw.queries.lookup('qry_normal');
+    const result = await query.wait();
+    if ('timedOut' in result) throw new Error('Unexpected timeout');
+
+    const profiles: unknown[] = [];
+    for await (const profile of result.profiles()) profiles.push(profile);
+
+    expect(profiles).toHaveLength(1);
+    const p = profiles[0] as { isErrorEnvelope: () => boolean };
+    expect(p.isErrorEnvelope()).toBe(false);
+  });
+
+  it('isErrorEnvelope() returns false when billing_eligible is absent (treat as normal)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/results')) {
+          return Promise.resolve(ok({
+            queryId: 'qry_no_billing_field',
+            results: [
+              // Legacy record shape — no billing_eligible field at all
+              { companyName: 'Acme Corp', country: 'US' },
+            ],
+          }));
+        }
+        return Promise.resolve(ok({
+          queryId: 'qry_no_billing_field', status: 'completed', tokensReserved: 3,
+          recordCount: 1, submittedAt: new Date().toISOString(),
+        }));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const query = await gw.queries.lookup('qry_no_billing_field');
+    const result = await query.wait();
+    if ('timedOut' in result) throw new Error('Unexpected timeout');
+
+    const profiles: unknown[] = [];
+    for await (const profile of result.profiles()) profiles.push(profile);
+
+    const p = profiles[0] as { isErrorEnvelope: () => boolean };
+    expect(p.isErrorEnvelope()).toBe(false);
+  });
+
+  it('profiles() still yields error envelopes — callers can inspect them', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('openid-configuration')) return Promise.resolve(ok({ token_endpoint: OIDC_URL }));
+        if (url.includes('/oauth2/token')) return Promise.resolve(ok({ access_token: 'tok', expires_in: 3600 }));
+        if (url.includes('/results')) {
+          return Promise.resolve(ok({
+            queryId: 'qry_mixed',
+            results: [
+              { parcel_id: 'VA-001', assessed_value: 350000, billing_eligible: true },
+              {
+                status: 'not_covered',
+                error_class: 'owner_search_requires_county',
+                error: 'statewide search not supported for VA',
+                billing_eligible: false,
+              },
+            ],
+          }));
+        }
+        return Promise.resolve(ok({
+          queryId: 'qry_mixed', status: 'completed', tokensReserved: 5,
+          tokensCost: 5, recordCount: 2, submittedAt: new Date().toISOString(),
+        }));
+      }),
+    );
+
+    const gw = new GeneralWisdom({ clientId: 'cid', clientSecret: 'csec', address: BASE_URL });
+    const query = await gw.queries.lookup('qry_mixed');
+    const result = await query.wait();
+    if ('timedOut' in result) throw new Error('Unexpected timeout');
+
+    const allProfiles: unknown[] = [];
+    for await (const profile of result.profiles()) allProfiles.push(profile);
+
+    // Both records are yielded — SDK does not suppress error envelopes
+    expect(allProfiles).toHaveLength(2);
+    const withError = allProfiles.filter((p) => (p as { isErrorEnvelope: () => boolean }).isErrorEnvelope());
+    const withoutError = allProfiles.filter((p) => !(p as { isErrorEnvelope: () => boolean }).isErrorEnvelope());
+    expect(withError).toHaveLength(1);
+    expect(withoutError).toHaveLength(1);
+  });
 });
 
 describe('sources.search', () => {

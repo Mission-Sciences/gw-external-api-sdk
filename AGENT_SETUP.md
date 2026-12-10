@@ -98,6 +98,12 @@ if ('timedOut' in result) {
 
 // 6. Consume results as normalized profiles
 for await (const profile of result.profiles()) {
+  if (profile.isErrorEnvelope()) {
+    // Platform returned an error envelope: billing_eligible:false, no real data.
+    // The query was still marked completed and may have billed tokens (platform bug).
+    // Inspect profile.plain() for error/error_class if diagnostics are needed.
+    continue;
+  }
   console.log(profile.plain()); // flat key→value object
   // profile.valuesOf('email') — multi-source attribute values
   // profile.gwId              — platform entity ID
@@ -240,6 +246,10 @@ GeneralWisdomOptions {
   so you can record the state and resume with gw.queries.lookup(id).
 - result.profiles() and result.rawRecords() follow pagination automatically —
   consume each iterable at most once.
+- profile.isErrorEnvelope() returns true when a record carries billing_eligible:false
+  and an error field. These are platform error objects that the API may still count as
+  billable records (platform-layer bug). They are yielded by profiles() so callers can
+  inspect the error/error_class fields; skip them with `if (profile.isErrorEnvelope()) continue`.
 - subjects.identify() defaults to createEntities: false — entity creation is opt-in
   via { createEntities: true }.
 - If result.files() is used, it always yields nothing; the External API does not

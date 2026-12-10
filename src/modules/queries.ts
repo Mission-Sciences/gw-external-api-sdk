@@ -293,6 +293,8 @@ function recordToProfile(record: Record<string, unknown>): NormalizedProfile {
     attributes[key] = [{ value, sourceDataset, sourceQuery }];
   }
 
+  const errorEnvelope = 'error' in record && record['billing_eligible'] === false;
+
   return {
     gwId,
     entityType,
@@ -306,6 +308,9 @@ function recordToProfile(record: Record<string, unknown>): NormalizedProfile {
         out[key] = vals.length === 1 ? vals[0]!.value : vals.map((v) => v.value);
       }
       return out;
+    },
+    isErrorEnvelope() {
+      return errorEnvelope;
     },
   };
 }

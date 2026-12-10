@@ -32,8 +32,8 @@ const __dirname = dirname(__filename);
 
 function parseArgs(argv: string[]): { outputDir: string; timeoutMs: number; dryRun: boolean } {
   const args = argv.slice(2);
-  // Default output dir is eval/reports/ relative to the SDK root (gitignored).
-  let outputDir = resolve(dirname(__filename), '..', 'reports');
+  // Default output dir is eval/reports/ relative to this file (gitignored).
+  let outputDir = resolve(dirname(__filename), 'reports');
   let timeoutMs = 1200 * 1000; // 20 min
   let dryRun = false;
 
@@ -159,7 +159,13 @@ async function main(): Promise<void> {
     outputHtmlPath,
     workDir,
     timeoutMs,
-    env: { GW_CLIENT_ID: clientId, GW_CLIENT_SECRET: clientSecret },
+    env: {
+      GW_CLIENT_ID: clientId,
+      GW_CLIENT_SECRET: clientSecret,
+      // The eval always tests against dev; tell the agent explicitly so it
+      // doesn't fall back to the prod default and waste a token-exchange failure.
+      GW_ENVIRONMENT: process.env['GW_ENVIRONMENT'] ?? 'dev',
+    },
   });
 
   console.log(
